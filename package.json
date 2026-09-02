@@ -40,7 +40,8 @@
 		"execution-harness",
 		"agent-firewall"
 	],
-	"main": "./src/firewall/TitanFirewallHarness.ts",
+	"main": "./src/index.ts",
+	"types": "./src/index.ts",
 	"scripts": {
 		"firewall": "./bin/titan-firewall",
 		"firewall:serve": "./bin/titan-firewall serve",

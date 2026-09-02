@@ -1,7 +1,7 @@
 import osModule from "node:os"
 import { getShell } from "@utils/shell"
 import osName from "os-name"
-import { getWorkspacePaths } from "@/hosts/vscode/hostbridge/workspace/getWorkspacePaths"
+import { HostProvider } from "@/hosts/host-provider"
 import { SystemPromptSection } from "../templates/placeholders"
 import { TemplateEngine } from "../templates/TemplateEngine"
 import type { PromptVariant, SystemPromptContext } from "../types"
@@ -23,7 +23,17 @@ function getEffectiveShell(_context: SystemPromptContext): string {
 
 export async function getSystemEnv(context: SystemPromptContext, isTesting = false) {
 	const currentWorkDir = context.cwd || process.cwd()
-	const workspaces = (await getWorkspacePaths({}))?.paths || [currentWorkDir]
+	let workspaces = [currentWorkDir]
+	if (HostProvider.isInitialized()) {
+		try {
+			const res = await HostProvider.get().hostBridgeClient?.workspaceClient?.getWorkspacePaths({})
+			if (res?.paths && res.paths.length > 0) {
+				workspaces = res.paths
+			}
+		} catch {
+			workspaces = [currentWorkDir]
+		}
+	}
 	return isTesting
 		? {
 				os: "macOS",
