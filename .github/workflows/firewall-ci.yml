@@ -1,0 +1,52 @@
+name: "TITAN-FIREWALL CI"
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    name: Build & Verify (${{ matrix.os }})
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Biome linter check
+        run: npx biome check src/firewall/ src/hosts/firewall/
+
+      - name: Run Core Test Suite
+        run: npm run test:unit
+
+      - name: Build Standalone Firewall Bundle
+        run: npm run build:firewall
+
+      - name: Verify Standalone Execution
+        run: |
+          ./bin/titan-firewall status
+          ./bin/titan-firewall check "git status"
+          ./bin/titan-firewall check "echo hello"
