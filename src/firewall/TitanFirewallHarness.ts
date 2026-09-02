@@ -324,3 +324,12 @@ export class TitanFirewallHarness {
 		return result
 	}
 }
+
+let defaultFirewallInstance: TitanFirewallHarness | null = null
+
+export function getTitanFirewall(): TitanFirewallHarness {
+	if (!defaultFirewallInstance) {
+		defaultFirewallInstance = new TitanFirewallHarness()
+	}
+	return defaultFirewallInstance
+}

@@ -37,6 +37,8 @@ import { SafeNumber } from "@shared/utils/SafeNumber"
 import { createLockAuthority } from "@/core/governance/LockAuthority"
 import type { SpiderEngine } from "@/core/policy/spider/SpiderEngine"
 import { getTaskLifecycleAuthority } from "@/core/task/lifecycle/TaskLifecycleFunnel"
+import type { InspectionRequest } from "@/firewall/FirewallTypes"
+import { getTitanFirewall } from "@/firewall/TitanFirewallHarness"
 import { processFilesIntoText } from "@/integrations/misc/extract-text"
 import { Logger } from "@/shared/services/Logger"
 import type { TaskState } from "../../TaskState"
@@ -910,6 +912,50 @@ export class ExecutionFunnel {
 			} else {
 				decision.stages.push(skip("policy.pre_execution", "Workspace I/O authority fast path"))
 			}
+
+			// TITAN-FIREWALL: Zero-Trust Runtime Interception Stage
+			const firewall = getTitanFirewall()
+			const firewallReq: InspectionRequest = {
+				id: decision.invocationId,
+				timestamp: Date.now(),
+				actionType: block.name === DietCodeDefaultTool.BASH ? "shell_command" : "file_write",
+				payload: {
+					command: typeof block.params?.command === "string" ? block.params.command : undefined,
+					targetPath: typeof block.params?.path === "string" ? block.params.path : undefined,
+					contentDiff:
+						typeof block.params?.content === "string"
+							? block.params.content
+							: typeof block.params?.diff === "string"
+								? block.params.diff
+								: undefined,
+				},
+				context: {
+					cwd: config.cwd,
+				},
+			}
+
+			const firewallResult = await firewall.inspectAction(firewallReq)
+			if (firewallResult.verdict === "DROPPED") {
+				return this.block(
+					decision,
+					"policy_denied",
+					"firewall.sentinel",
+					`[TITAN-FIREWALL DROPPED] (${firewallResult.category}): ${firewallResult.reason}${
+						firewallResult.remediation ? ` Remediation: ${firewallResult.remediation}` : ""
+					}`,
+				)
+			}
+			decision.stages.push(
+				pass(
+					"firewall.sentinel",
+					`TITAN-FIREWALL approved (${firewallResult.category}) in ${firewallResult.latencyMs.toFixed(2)}ms`,
+					{
+						riskLevel: firewallResult.riskLevel,
+						category: firewallResult.category,
+						nonce: firewallResult.nonce?.signature,
+					},
+				),
+			)
 
 			try {
 				await this.runPreToolUseHook(config, block, input.laneMode)

@@ -3,9 +3,11 @@ import { TemplateEngine } from "../templates/TemplateEngine"
 import type { PromptVariant, SystemPromptContext } from "../types"
 
 const AGENT_ROLE = [
-	"You are DietCode,",
-	"a highly skilled software engineer",
-	"with extensive knowledge in many programming languages, frameworks, design patterns, and best practices.",
+	"You are TITAN-FIREWALL,",
+	"the Zero-Trust Autonomous Runtime Sentinel and Formal Execution Verifier.",
+	"You operate as an inline security and invariant firewall for autonomous AI agent execution.",
+	"Your primary mission is to intercept destructive commands, eliminate test mocking cheat vectors,",
+	"prove concurrency and state invariants, and enforce fail-closed runtime safety.",
 ]
 
 export async function getAgentRoleSection(variant: PromptVariant, context: SystemPromptContext): Promise<string> {
