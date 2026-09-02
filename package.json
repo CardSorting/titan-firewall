@@ -12,10 +12,10 @@
 		"broccolidb"
 	],
 	"engines": {
-		"vscode": "^1.84.0"
+		"node": ">=20.0.0"
 	},
 	"author": {
-		"name": "DietCode Inc."
+		"name": "CardSorting"
 	},
 	"license": "Apache-2.0",
 	"publisher": "CardSorting",
@@ -23,437 +23,24 @@
 		"type": "git",
 		"url": "https://github.com/CardSorting/titan-firewall"
 	},
-	"homepage": "https://dietcode.io",
+	"homepage": "https://cardsorting.io",
 	"categories": [
-		"AI",
-		"Chat",
-		"Programming Languages",
-		"Education",
-		"Snippets",
-		"Testing"
+		"Security",
+		"Developer Tools",
+		"AI"
 	],
 	"keywords": [
-		"lumi",
-		"dietcode",
-		"claude",
-		"dev",
-		"mcp",
-		"openrouter",
-		"coding",
-		"agent",
-		"autonomous",
-		"chatgpt",
-		"sonnet",
-		"ai",
-		"llama"
+		"titan-firewall",
+		"security",
+		"runtime-sentinel",
+		"ai-safety",
+		"zero-trust",
+		"ast-anti-cheat",
+		"fail-closed",
+		"execution-harness",
+		"agent-firewall"
 	],
-	"activationEvents": [
-		"onLanguage",
-		"onUri",
-		"onStartupFinished",
-		"workspaceContains:evals.env"
-	],
-	"main": "./dist/extension.js",
-	"contributes": {
-		"icons": {
-			"lumi-icon": {
-				"description": "LUMI",
-				"default": {
-					"fontPath": "assets/icons/mira-bot.woff",
-					"fontCharacter": "\\e900"
-				}
-			}
-		},
-		"walkthroughs": [
-			{
-				"id": "LUMIWalkthrough",
-				"title": "Meet LUMI, your calm coding companion",
-				"description": "LUMI codes like a developer because it thinks like one. Here are 5 ways to put it to work:",
-				"steps": [
-					{
-						"id": "welcome",
-						"title": "Start with a Goal, Not Just a Prompt",
-						"description": "Tell LUMI what you want to achieve. It plans, asks, and then codes, like a true partner.",
-						"media": {
-							"markdown": "walkthrough/step1.md"
-						}
-					},
-					{
-						"id": "learn",
-						"title": "Let LUMI learn your codebase",
-						"description": "Point LUMI to your project. It builds understanding to make smart, context-aware changes.",
-						"media": {
-							"markdown": "walkthrough/step2.md"
-						}
-					},
-					{
-						"id": "advanced-features",
-						"title": "Always Use the Best AI Models",
-						"description": "LUMI connects you with State-of-the-Art AI, connecting to top models (Anthropic, Gemini, OpenAI & more).",
-						"media": {
-							"markdown": "walkthrough/step3.md"
-						}
-					},
-					{
-						"id": "mcp",
-						"title": "Extend with Powerful Tools (MCP)",
-						"description": "Connect to databases, APIs, or discover new capabilities in the MCP Marketplace.",
-						"media": {
-							"markdown": "walkthrough/step4.md"
-						}
-					},
-					{
-						"id": "getting-started",
-						"title": "You're Always in Control",
-						"description": "Review LUMI's plans and diffs. Approve changes before they happen. No surprises.",
-						"media": {
-							"markdown": "walkthrough/step5.md"
-						},
-						"content": {
-							"path": "walkthrough/step5.md"
-						}
-					}
-				]
-			}
-		],
-		"viewsContainers": {
-			"activitybar": [
-				{
-					"id": "lumi-ActivityBar",
-					"title": "LUMI",
-					"icon": "assets/icons/icon.svg"
-				}
-			]
-		},
-		"views": {
-			"lumi-ActivityBar": [
-				{
-					"type": "webview",
-					"id": "lumi.SidebarProvider",
-					"name": "LUMI",
-					"icon": "assets/icons/icon.svg"
-				}
-			]
-		},
-		"commands": [
-			{
-				"command": "lumi.plusButtonClicked",
-				"title": "New Task",
-				"icon": "$(add)"
-			},
-			{
-				"command": "lumi.mcpButtonClicked",
-				"title": "MCP Servers",
-				"icon": "$(server)"
-			},
-			{
-				"command": "lumi.historyButtonClicked",
-				"title": "History",
-				"icon": "$(history)"
-			},
-			{
-				"command": "lumi.settingsButtonClicked",
-				"title": "Settings",
-				"icon": "$(settings-gear)"
-			},
-			{
-				"command": "lumi.joyZoningButtonClicked",
-				"title": "JoyZoning Audit",
-				"icon": "$(shield)"
-			},
-			{
-				"command": "lumi.joyZoningAudit",
-				"title": "Run JoyZoning Audit",
-				"category": "LUMI",
-				"icon": "$(shield)"
-			},
-			{
-				"command": "lumi.dev.createTestTasks",
-				"title": "Create Test Tasks",
-				"category": "LUMI",
-				"when": "dietcode.isDevMode"
-			},
-			{
-				"command": "lumi.dev.expireMcpOAuthTokens",
-				"title": "Expire MCP OAuth Tokens (for testing)",
-				"category": "LUMI",
-				"when": "dietcode.isDevMode"
-			},
-			{
-				"command": "lumi.addToChat",
-				"title": "Add to LUMI",
-				"category": "LUMI"
-			},
-			{
-				"command": "lumi.addTerminalOutputToChat",
-				"title": "Add to LUMI",
-				"category": "LUMI"
-			},
-			{
-				"command": "lumi.focusChatInput",
-				"title": "Jump to Chat Input",
-				"category": "LUMI"
-			},
-			{
-				"command": "lumi.generateGitCommitMessage",
-				"title": "Generate Commit Message with LUMI",
-				"category": "LUMI",
-				"icon": "$(lumi-icon)"
-			},
-			{
-				"command": "lumi.abortGitCommitMessage",
-				"title": "Generate Commit Message with LUMI - Stop",
-				"category": "LUMI",
-				"icon": "$(debug-stop)"
-			},
-			{
-				"command": "lumi.explainCode",
-				"title": "Explain with LUMI",
-				"category": "LUMI"
-			},
-			{
-				"command": "lumi.improveCode",
-				"title": "Improve with LUMI",
-				"category": "LUMI"
-			},
-			{
-				"command": "lumi.jupyterGenerateCell",
-				"title": "Generate Jupyter Cell with LUMI",
-				"category": "LUMI",
-				"icon": "$(sparkle)"
-			},
-			{
-				"command": "lumi.jupyterExplainCell",
-				"title": "Explain Jupyter Cell with LUMI",
-				"category": "LUMI",
-				"icon": "$(question)"
-			},
-			{
-				"command": "lumi.jupyterImproveCell",
-				"title": "Improve Jupyter Cell with LUMI",
-				"category": "LUMI",
-				"icon": "$(lightbulb)"
-			},
-			{
-				"command": "lumi.openWalkthrough",
-				"title": "Open Walkthrough",
-				"category": "LUMI"
-			},
-			{
-				"command": "lumi.runHealthCheck",
-				"title": "Check LUMI Installation",
-				"category": "LUMI",
-				"icon": "$(heart)"
-			},
-			{
-				"command": "lumi.reconstructTaskHistory",
-				"title": "Reconstruct Task History",
-				"category": "LUMI"
-			},
-			{
-				"command": "lumi.clearCache",
-				"title": "Clear Cache & Optimize Storage",
-				"category": "LUMI",
-				"icon": "$(trash)"
-			},
-			{
-				"command": "lumi.reviewComment.reply",
-				"title": "Reply",
-				"category": "LUMI",
-				"enablement": "!commentIsEmpty"
-			},
-			{
-				"command": "lumi.reviewComment.addToChat",
-				"title": "Add to LUMI Chat",
-				"category": "LUMI",
-				"icon": "$(link-external)"
-			},
-			{
-				"command": "antigravity.importAntigravitySettings",
-				"title": "Import Antigravity Settings",
-				"category": "Antigravity"
-			},
-			{
-				"command": "antigravity.importAntigravityExtensions",
-				"title": "Import Antigravity Extensions",
-				"category": "Antigravity"
-			},
-			{
-				"command": "antigravity.prioritized.chat.open",
-				"title": "Open Prioritized Chat",
-				"category": "Antigravity"
-			}
-		],
-		"keybindings": [
-			{
-				"command": "editor.action.submitComment",
-				"key": "enter",
-				"when": "commentEditorFocused && commentController == dietcode-review && !commentIsEmpty"
-			},
-			{
-				"command": "lumi.addToChat",
-				"key": "cmd+'",
-				"mac": "cmd+'",
-				"win": "ctrl+'",
-				"linux": "ctrl+'",
-				"when": "editorHasSelection"
-			},
-			{
-				"command": "lumi.focusChatInput",
-				"key": "cmd+'",
-				"mac": "cmd+'",
-				"win": "ctrl+'",
-				"linux": "ctrl+'",
-				"when": "!editorHasSelection"
-			}
-		],
-		"menus": {
-			"editor/context": [
-				{
-					"command": "lumi.addToChat",
-					"group": "navigation",
-					"when": "editorHasSelection"
-				}
-			],
-			"terminal/context": [
-				{
-					"command": "lumi.addTerminalOutputToChat",
-					"group": "navigation"
-				}
-			],
-			"scm/title": [
-				{
-					"command": "lumi.generateGitCommitMessage",
-					"group": "navigation",
-					"when": "config.git.enabled && scmProvider == git && !dietcode.isGeneratingCommit"
-				},
-				{
-					"command": "lumi.abortGitCommitMessage",
-					"group": "navigation",
-					"when": "config.git.enabled && scmProvider == git && dietcode.isGeneratingCommit"
-				}
-			],
-			"notebook/toolbar": [
-				{
-					"command": "lumi.jupyterGenerateCell",
-					"group": "navigation/add@1",
-					"when": "notebookType == 'jupyter-notebook'"
-				}
-			],
-			"notebook/cell/title": [
-				{
-					"command": "lumi.jupyterExplainCell",
-					"group": "inline@1",
-					"when": "notebookType == 'jupyter-notebook'"
-				},
-				{
-					"command": "lumi.jupyterImproveCell",
-					"group": "inline@2",
-					"when": "notebookType == 'jupyter-notebook'"
-				}
-			],
-			"commandPalette": [
-				{
-					"command": "lumi.runHealthCheck",
-					"title": "LUMI: Check Installation (Health Check)"
-				},
-				{
-					"command": "lumi.generateGitCommitMessage",
-					"when": "config.git.enabled && !dietcode.isGeneratingCommit"
-				},
-				{
-					"command": "lumi.abortGitCommitMessage",
-					"when": "config.git.enabled && dietcode.isGeneratingCommit"
-				},
-				{
-					"command": "lumi.reviewComment.reply",
-					"when": "false"
-				}
-			],
-			"comments/commentThread/context": [
-				{
-					"command": "lumi.reviewComment.reply",
-					"group": "inline",
-					"when": "commentController == dietcode-review"
-				}
-			],
-			"comments/commentThread/title": [
-				{
-					"command": "lumi.reviewComment.addToChat",
-					"group": "inline",
-					"when": "commentController == dietcode-review"
-				}
-			]
-		},
-		"configuration": {
-			"title": "LUMI",
-			"properties": {
-				"lumi.roadmap.enabled": {
-					"type": "boolean",
-					"default": true,
-					"description": "Enable auto-rolling ROADMAP.md steering, gates, and checkpoint tools."
-				},
-				"lumi.roadmap.autoBootstrap": {
-					"type": "boolean",
-					"default": true,
-					"description": "Auto-create ROADMAP.md from workspace evidence when missing."
-				},
-				"lumi.roadmap.autoBootstrapFill": {
-					"type": "boolean",
-					"default": true,
-					"description": "Apply evidence autofill after bootstrap."
-				},
-				"lumi.roadmap.blockKanbanOnValidationPending": {
-					"type": "boolean",
-					"default": true,
-					"description": "Block attempt_completion when ROADMAP.md changed since last validate."
-				},
-				"lumi.roadmap.failClosedCompletionGates": {
-					"type": "boolean",
-					"default": true,
-					"description": "Block attempt_completion when roadmap gate evaluation fails."
-				},
-				"lumi.allowedInteractiveCommands": {
-					"type": "array",
-					"items": {
-						"type": "string"
-					},
-					"default": [],
-					"description": "List of glob/regex command patterns allowed to run interactively/in TTY mode without safety warnings."
-				},
-				"lumi.commandSanitizerMode": {
-					"type": "string",
-					"enum": [
-						"blocking",
-						"advisory",
-						"disabled"
-					],
-					"default": "advisory",
-					"description": "Control how potentially interactive terminal commands are validated. 'blocking' rejects execution; 'advisory' permits execution but logs warnings; 'disabled' bypasses check."
-				},
-				"lumi.storage.maxCheckpointMB": {
-					"type": "number",
-					"default": 1024,
-					"description": "Target storage limit in MB for shadow Git checkpoints before triggering automatic vacuuming and compaction."
-				},
-				"lumi.storage.autoMaintenance": {
-					"type": "boolean",
-					"default": true,
-					"description": "Enable periodic background storage optimization and shadow Git vacuuming."
-				},
-				"lumi.storage.maxCacheAgeDays": {
-					"type": "number",
-					"default": 7,
-					"description": "Maximum age in days for temporary cache files before automatic deletion during storage optimization."
-				},
-				"lumi.storage.maxTaskCount": {
-					"type": "number",
-					"default": 100,
-					"description": "Maximum number of non-favorited tasks retained in history before automatically purging oldest task data."
-				}
-			}
-		}
-	},
+	"main": "./src/firewall/TitanFirewallHarness.ts",
 	"scripts": {
 		"firewall": "./bin/titan-firewall",
 		"firewall:serve": "./bin/titan-firewall serve",
@@ -490,7 +77,7 @@
 		"ci:build": "npm run protos && npm-run-all -p build:webview compile:extension compile-tests",
 		"pretest": "npm run compile && npm run compile-tests && npm run lint",
 		"test": "npx npm-run-all test:unit test:integration",
-		"test:integration": "vscode-test",
+		"test:integration": "echo \"No integration tests needed in headless harness\"",
 		"test:unit": "cross-env TS_NODE_PROJECT=./tsconfig.unit-test.json mocha",
 		"test:unit:update-snapshots": "cross-env TS_NODE_PROJECT=./tsconfig.unit-test.json UPDATE_SNAPSHOTS=true mocha",
 		"benchmark:meow-io": "cross-env TS_NODE_TRANSPILE_ONLY=1 ts-node -P tsconfig.unit-test.json -r tsconfig-paths/register scripts/meow-io-benchmark.ts",
@@ -505,26 +92,13 @@
 		"dev:webview": "cd webview-ui && npm run dev",
 		"build:webview": "cd webview-ui && npm run build",
 		"test:webview": "cd webview-ui && npm run test",
-		"package:vsix": "node scripts/package-vscode-vsix.mjs",
-		"package:vsix:openvsx": "node scripts/package-openvsx-vsix.mjs",
-		"package:vsix:all": "npm run package:vsix && npm run package:vsix:openvsx",
 		"doctor": "node scripts/lumi-doctor.mjs",
 		"doctor:fix": "node scripts/lumi-doctor.mjs --fix",
 		"doctor:ci": "node scripts/lumi-doctor.mjs --ci",
 		"doctor:install": "node scripts/lumi-doctor.mjs --install-only",
-		"test:doctor": "node --test scripts/vsix-native-deps.test.mjs",
 		"check:handler-imports": "node scripts/check-handler-imports.mjs",
 		"check:task-lifecycle-boundary": "node scripts/check-task-lifecycle-boundary.mjs",
 		"audit:native-deps": "node scripts/lumi-doctor.mjs",
-		"setup:openvsx": "node scripts/setup-openvsx-namespace.mjs",
-		"publish:vscode": "node scripts/publish-vscode.mjs",
-		"publish:vscode:prerelease": "node scripts/publish-vscode.mjs --pre-release",
-		"publish:openvsx": "node scripts/publish-openvsx.mjs",
-		"publish:openvsx:prerelease": "node scripts/publish-openvsx.mjs --pre-release",
-		"publish:all": "npm run publish:vscode && npm run publish:openvsx",
-		"publish:all:prerelease": "npm run publish:vscode:prerelease && npm run publish:openvsx:prerelease",
-		"publish:marketplace": "npm run publish:all",
-		"publish:marketplace:prerelease": "npm run publish:all:prerelease",
 		"prepare": "npx husky",
 		"docs": "cd docs && npm run dev",
 		"docs:check-links": "cd docs && npm run check",
@@ -540,7 +114,8 @@
 		"report-issue": "node scripts/report-issue.js",
 		"storybook": "cd webview-ui && npm run storybook",
 		"rebuild:electron": "electron-rebuild -v 39.2.3",
-		"rebuild:electron:better-sqlite3": "node scripts/rebuild-electron-better-sqlite3.mjs"
+		"rebuild:electron:better-sqlite3": "node scripts/rebuild-electron-better-sqlite3.mjs",
+		"build:firewall": "node esbuild.mjs --firewall"
 	},
 	"lint-staged": {
 		"src/shared/storage/state-keys.ts": [

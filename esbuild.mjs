@@ -213,8 +213,19 @@ const e2eBuildConfig = {
 	plugins: [aliasResolverPlugin, esbuildProblemMatcherPlugin],
 }
 
+// Firewall Standalone CLI configuration
+const firewallBuildConfig = {
+	...baseConfig,
+	entryPoints: ["src/firewall/cli.ts"],
+	outfile: `${destDir}/titan-firewall.cjs`,
+	external: ["vscode", "better-sqlite3", "bindings", "file-uri-to-path"],
+	minify: production,
+	sourcemap: false,
+}
+
 async function main() {
-	const config = e2eBuild ? e2eBuildConfig : extensionConfig
+	const firewallBuild = process.argv.includes("--firewall")
+	const config = firewallBuild ? firewallBuildConfig : e2eBuild ? e2eBuildConfig : extensionConfig
 	const extensionCtx = await esbuild.context(config)
 	if (watch) {
 		await extensionCtx.watch()

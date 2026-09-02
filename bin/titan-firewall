@@ -6,30 +6,44 @@
  */
 
 const { spawn } = require("child_process");
+const fs = require("fs");
 const path = require("path");
 
 const projectRoot = path.resolve(__dirname, "..");
+const distBundle = path.join(projectRoot, "dist/titan-firewall.cjs");
 const scriptPath = path.join(projectRoot, "src/firewall/cli.ts");
 
-const tsNodeArgs = [
-  "cross-env",
-  "TS_NODE_TRANSPILE_ONLY=1",
-  "ts-node",
-  "-P",
-  "tsconfig.unit-test.json",
-  "-r",
-  "tsconfig-paths/register",
-  "-r",
-  "./src/test/requires.cjs",
-  scriptPath,
-  ...process.argv.slice(2)
-];
+let child;
 
-const child = spawn("npx", tsNodeArgs, {
-  cwd: projectRoot,
-  stdio: "inherit",
-  env: { ...process.env }
-});
+if (fs.existsSync(distBundle)) {
+  // Fast Path: Run pre-bundled production artifact directly with Node
+  child = spawn(process.execPath, [distBundle, ...process.argv.slice(2)], {
+    cwd: projectRoot,
+    stdio: "inherit",
+    env: { ...process.env }
+  });
+} else {
+  // Dev Fallback: Transpile on the fly via ts-node
+  const tsNodeArgs = [
+    "cross-env",
+    "TS_NODE_TRANSPILE_ONLY=1",
+    "ts-node",
+    "-P",
+    "tsconfig.unit-test.json",
+    "-r",
+    "tsconfig-paths/register",
+    "-r",
+    "./src/test/requires.cjs",
+    scriptPath,
+    ...process.argv.slice(2)
+  ];
+
+  child = spawn("npx", tsNodeArgs, {
+    cwd: projectRoot,
+    stdio: "inherit",
+    env: { ...process.env }
+  });
+}
 
 child.on("close", (code) => {
   process.exit(code !== null ? code : 0);
