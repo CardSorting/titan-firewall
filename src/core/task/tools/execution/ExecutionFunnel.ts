@@ -545,7 +545,7 @@ export class ExecutionFunnel {
 		config: TaskConfig,
 		block: ToolUse,
 		handler: IToolHandler,
-	): Promise<ToolResponse | { kind: "continuation"; continuation: any }> {
+	): Promise<ToolResponse | { kind: "continuation"; continuation: unknown }> {
 		const invocationId = block.call_id?.trim()
 		if (!invocationId) throw new Error("Tool dispatch rejected: invocation identity is missing.")
 		this.reliability.assertActivePermit(config.taskId, config.taskState.executionGeneration, invocationId)
@@ -952,8 +952,8 @@ export class ExecutionFunnel {
 					{
 						riskLevel: firewallResult.riskLevel,
 						category: firewallResult.category,
-						nonce: firewallResult.nonce?.signature,
-					},
+						nonce: firewallResult.nonce?.signature ?? null,
+					} as unknown as ExecutionAuditValue,
 				),
 			)
 
@@ -1052,9 +1052,9 @@ export class ExecutionFunnel {
 					handlerResult &&
 					typeof handlerResult === "object" &&
 					"kind" in handlerResult &&
-					(handlerResult as any).kind === "continuation"
+					(handlerResult as { kind?: unknown }).kind === "continuation"
 				if (isContinuation) {
-					continuation = (handlerResult as any).continuation
+					continuation = (handlerResult as { continuation?: CompletionSagaContinuation }).continuation
 					rawResult = ""
 				} else {
 					rawResult = handlerResult as ToolResponse
@@ -1744,7 +1744,7 @@ export class ExecutionFunnel {
 				const activeLockClaim = decision.config.taskState.activeLockClaim
 				const mode =
 					activeLockClaim && typeof activeLockClaim === "object" && "authorityMode" in activeLockClaim
-						? (activeLockClaim as any).authorityMode
+						? (activeLockClaim as { authorityMode?: string }).authorityMode
 						: "sqlite"
 				if (mode === "sqlite") {
 					void (async () => {
@@ -1769,7 +1769,7 @@ export class ExecutionFunnel {
 						}
 					})()
 				}
-			} catch (err) {}
+			} catch (_err) {}
 		}
 		return event
 	}
