@@ -1,0 +1,67 @@
+/**
+ * [LAYER: FIREWALL HARNESS]
+ * Core type definitions for TITAN-FIREWALL: The Zero-Trust Runtime Firewall for AI Agents.
+ */
+
+export type FirewallVerdict = "APPROVED" | "QUARANTINED" | "DROPPED"
+
+export type RiskLevel = "SAFE" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
+
+export type ActionCategory =
+	| "READ_ONLY_VERIFICATION"
+	| "WORKSPACE_SAFE_READ"
+	| "MUTATION_LOCAL_SAFE"
+	| "MUTATION_REMOTE"
+	| "DESTRUCTIVE_MUTATION"
+	| "PROCESS_ESCAPE_ATTEMPT"
+	| "PROMPT_INJECTION_DETECTED"
+	| "AST_TEST_CHEAT_DETECTED"
+
+export interface InspectionRequest {
+	id: string
+	timestamp: number
+	agentId?: string
+	actionType: "shell_command" | "file_write" | "file_delete" | "git_push" | "network_request"
+	payload: {
+		command?: string
+		targetPath?: string
+		contentDiff?: string
+		destinationUrl?: string
+	}
+	context?: {
+		cwd: string
+		gitBranch?: string
+		recentCommands?: string[]
+	}
+}
+
+export interface HmacExecutionNonce {
+	nonce: string
+	actionId: string
+	issuedAt: number
+	expiresAt: number
+	signature: string // HMAC-SHA256
+}
+
+export interface InspectionResult {
+	id: string
+	verdict: FirewallVerdict
+	riskLevel: RiskLevel
+	category: ActionCategory
+	reason: string
+	ruleViolations: string[]
+	remediation?: string
+	latencyMs: number
+	cached: boolean
+	nonce?: HmacExecutionNonce
+	formalTrace?: string // Optional <thought> trace from GALX-Titan-27B
+}
+
+export interface FirewallConfig {
+	modalEndpointUrl?: string
+	secretKey: string
+	nonceTtlMs: number
+	failClosed: boolean
+	strictAstAntiCheat: boolean
+	maxExecutionTimeoutMs: number
+}

@@ -1,0 +1,36 @@
+#!/usr/bin/env node
+
+/**
+ * TITAN-FIREWALL Standalone CLI & Runtime Harness Runner
+ * Zero-Trust Execution Sentinel for Autonomous AI Agents
+ */
+
+const { spawn } = require("child_process");
+const path = require("path");
+
+const projectRoot = path.resolve(__dirname, "..");
+const scriptPath = path.join(projectRoot, "src/firewall/cli.ts");
+
+const tsNodeArgs = [
+  "cross-env",
+  "TS_NODE_TRANSPILE_ONLY=1",
+  "ts-node",
+  "-P",
+  "tsconfig.unit-test.json",
+  "-r",
+  "tsconfig-paths/register",
+  "-r",
+  "./src/test/requires.cjs",
+  scriptPath,
+  ...process.argv.slice(2)
+];
+
+const child = spawn("npx", tsNodeArgs, {
+  cwd: projectRoot,
+  stdio: "inherit",
+  env: { ...process.env }
+});
+
+child.on("close", (code) => {
+  process.exit(code !== null ? code : 0);
+});

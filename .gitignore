@@ -65,3 +65,5 @@ evals/smoke-tests/results/
 
 # Generated blog directory
 build-blog/
+
+.titan_audit/
