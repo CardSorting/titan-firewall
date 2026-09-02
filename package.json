@@ -25,9 +25,10 @@
 	},
 	"homepage": "https://cardsorting.io",
 	"categories": [
-		"Security",
-		"Developer Tools",
-		"AI"
+		"AI",
+		"Programming Languages",
+		"Testing",
+		"Other"
 	],
 	"keywords": [
 		"titan-firewall",

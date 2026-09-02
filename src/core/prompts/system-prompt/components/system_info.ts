@@ -26,7 +26,7 @@ export async function getSystemEnv(context: SystemPromptContext, isTesting = fal
 	let workspaces = [currentWorkDir]
 	if (HostProvider.isInitialized()) {
 		try {
-			const res = await HostProvider.get().hostBridgeClient?.workspaceClient?.getWorkspacePaths({})
+			const res = await HostProvider.workspace.getWorkspacePaths({})
 			if (res?.paths && res.paths.length > 0) {
 				workspaces = res.paths
 			}

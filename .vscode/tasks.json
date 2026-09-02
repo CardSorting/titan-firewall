@@ -9,9 +9,7 @@
 				"kind": "build",
 				"isDefault": true
 			},
-			"problemMatcher": [
-				"$esbuild"
-			],
+			"problemMatcher": [],
 			"presentation": {
 				"reveal": "always"
 			}

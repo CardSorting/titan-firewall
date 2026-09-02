@@ -8,7 +8,7 @@ import { HostProvider } from "@/hosts/host-provider"
 export async function getLatestTerminalOutput(): Promise<string> {
 	if (HostProvider.isInitialized()) {
 		try {
-			const tm = HostProvider.get().terminalManager
+			const tm = HostProvider.get().createTerminalManager()
 			if (tm) {
 				const busyTerms = tm.getTerminals(true)
 				const idleTerms = tm.getTerminals(false)
