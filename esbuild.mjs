@@ -11,7 +11,6 @@ const __dirname = path.dirname(__filename)
 
 const production = process.argv.includes("--production") || process.env.IS_DEBUG_BUILD === "false"
 const watch = process.argv.includes("--watch")
-const e2eBuild = process.argv.includes("--e2e-build")
 const destDir = "dist"
 
 /**
@@ -203,17 +202,7 @@ const extensionConfig = {
 	external: ["vscode", "better-sqlite3", "bindings", "file-uri-to-path"],
 }
 
-// E2E build script configuration
-const e2eBuildConfig = {
-	...baseConfig,
-	entryPoints: ["src/test/e2e/utils/build.ts"],
-	outfile: `${destDir}/e2e-build.mjs`,
-	external: ["@vscode/test-electron", "execa", "bindings", "file-uri-to-path"],
-	sourcemap: false,
-	plugins: [aliasResolverPlugin, esbuildProblemMatcherPlugin],
-}
-
-// Firewall Standalone CLI configuration
+// Firewall Standalone CLI configuration (Default)
 const firewallBuildConfig = {
 	...baseConfig,
 	entryPoints: ["src/firewall/cli.ts"],
@@ -224,14 +213,14 @@ const firewallBuildConfig = {
 }
 
 async function main() {
-	const firewallBuild = process.argv.includes("--firewall")
-	const config = firewallBuild ? firewallBuildConfig : e2eBuild ? e2eBuildConfig : extensionConfig
-	const extensionCtx = await esbuild.context(config)
+	const isExtension = process.argv.includes("--extension")
+	const config = isExtension ? extensionConfig : firewallBuildConfig
+	const ctx = await esbuild.context(config)
 	if (watch) {
-		await extensionCtx.watch()
+		await ctx.watch()
 	} else {
-		await extensionCtx.rebuild()
-		await extensionCtx.dispose()
+		await ctx.rebuild()
+		await ctx.dispose()
 	}
 }
 
