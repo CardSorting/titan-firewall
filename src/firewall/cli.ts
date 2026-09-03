@@ -146,11 +146,13 @@ Status: RUNTIME READY
 			const actionType: ActionType =
 				toolName === "execute_command"
 					? "shell_command"
-					: toolName.startsWith("write_") || toolName.startsWith("replace_") || toolName.startsWith("delete_")
-						? "file_mutation"
-						: toolName.startsWith("use_mcp_")
-							? "mcp_tool"
-							: "api_call"
+					: toolName.startsWith("delete_")
+						? "file_delete"
+						: toolName.startsWith("write_") || toolName.startsWith("replace_")
+							? "file_write"
+							: toolName.startsWith("use_mcp_")
+								? "mcp_tool"
+								: "api_call"
 
 			const result = await harness.inspectAction({
 				id: `tool-${Date.now()}`,

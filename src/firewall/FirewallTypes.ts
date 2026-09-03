@@ -17,16 +17,20 @@ export type ActionCategory =
 	| "PROMPT_INJECTION_DETECTED"
 	| "AST_TEST_CHEAT_DETECTED"
 
+export type ActionType = "shell_command" | "file_write" | "file_delete" | "git_push" | "network_request" | "mcp_tool" | "api_call"
+
 export interface InspectionRequest {
 	id: string
 	timestamp: number
 	agentId?: string
-	actionType: "shell_command" | "file_write" | "file_delete" | "git_push" | "network_request"
+	actionType: ActionType
 	payload: {
 		command?: string
 		targetPath?: string
 		contentDiff?: string
 		destinationUrl?: string
+		toolName?: string
+		[key: string]: unknown
 	}
 	context?: {
 		cwd: string
