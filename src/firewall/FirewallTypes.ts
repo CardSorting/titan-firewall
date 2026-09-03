@@ -86,6 +86,13 @@ export interface FirewallConfig {
 	blockedPatterns?: string[]
 	maxLogSizeBytes?: number
 	policy?: FirewallPolicyConfig
+	agentConfig?: {
+		autoAuditIntervalMs?: number
+		maxStepsPerTask?: number
+		modelEndpoint?: string
+		apiKey?: string
+		modelName?: string
+	}
 }
 
 export interface SecretFinding {
@@ -139,4 +146,49 @@ export interface ExecutionOptions {
 	signal?: AbortSignal
 	cwd?: string
 	dryRun?: boolean
+}
+
+export interface AgentActionDecision {
+	action: "command" | "write_file" | "read_file" | "delete_file" | "complete"
+	command?: string
+	path?: string
+	content?: string
+	thoughtTrace?: string
+	summary?: string
+}
+
+export interface AgentStep {
+	stepIndex: number
+	timestamp: number
+	thoughtTrace?: string
+	decision: AgentActionDecision
+	inspectionResult?: InspectionResult
+	executionOutput?: {
+		stdout?: string
+		stderr?: string
+		exitCode?: number | null
+		content?: string
+		error?: string
+	}
+}
+
+export interface AgentTask {
+	id: string
+	goal: string
+	createdAt: number
+	updatedAt: number
+	status: "pending" | "running" | "completed" | "failed" | "rejected"
+	steps: AgentStep[]
+	resultSummary?: string
+}
+
+export interface AgentStatus {
+	isRunning: boolean
+	mode: "ALWAYS_ON_SENTINEL"
+	modelFoundation: string
+	activeTaskId: string | null
+	completedTasksCount: number
+	uptimeSeconds: number
+	lastHeartbeat: number
+	queueSize: number
 }

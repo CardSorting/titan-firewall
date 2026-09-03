@@ -5,7 +5,9 @@
 
 export { ExecutionFunnel } from "./core/task/tools/execution/ExecutionFunnel"
 export * from "./firewall/FirewallTypes"
+export { TitanAutonomousAgent } from "./firewall/TitanAutonomousAgent"
 export { getTitanFirewall, TitanFirewallHarness } from "./firewall/TitanFirewallHarness"
+export { TitanModelClient } from "./firewall/TitanModelClient"
 export {
 	createHeadlessHostBridge,
 	initializeFirewallHost,

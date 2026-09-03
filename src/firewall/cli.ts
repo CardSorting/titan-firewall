@@ -7,6 +7,7 @@ import * as fs from "fs"
 import * as http from "http"
 import * as path from "path"
 import type { ActionType, FirewallConfig } from "./FirewallTypes"
+import { TitanAutonomousAgent } from "./TitanAutonomousAgent"
 import { TitanFirewallHarness } from "./TitanFirewallHarness"
 
 const print = (msg = "") => process.stdout.write(`${msg}\n`)
@@ -42,6 +43,20 @@ if (limitIdx !== -1 && rawArgs[limitIdx + 1]) {
 	logLimit = Number.parseInt(rawArgs[limitIdx + 1], 10) || 20
 }
 
+// Extract task for autonomous agent
+let taskGoal: string | undefined
+const taskIdx = rawArgs.indexOf("--task")
+if (taskIdx !== -1 && rawArgs[taskIdx + 1]) {
+	taskGoal = rawArgs[taskIdx + 1]
+}
+
+// Extract model endpoint override
+let modelEndpoint: string | undefined
+const endpointIdx = rawArgs.indexOf("--model-endpoint")
+if (endpointIdx !== -1 && rawArgs[endpointIdx + 1]) {
+	modelEndpoint = rawArgs[endpointIdx + 1]
+}
+
 const args = rawArgs.filter(
 	(a, idx) =>
 		a !== "--json" &&
@@ -50,7 +65,11 @@ const args = rawArgs.filter(
 		a !== "--config" &&
 		rawArgs[idx - 1] !== "--config" &&
 		a !== "--limit" &&
-		rawArgs[idx - 1] !== "--limit",
+		rawArgs[idx - 1] !== "--limit" &&
+		a !== "--task" &&
+		rawArgs[idx - 1] !== "--task" &&
+		a !== "--model-endpoint" &&
+		rawArgs[idx - 1] !== "--model-endpoint",
 )
 
 const command = args[0]
@@ -69,6 +88,7 @@ ${c.bold("Usage:")}
   titan-firewall <subcommand> [options] [--json] [--dry-run] [--config <path>]
 
 ${c.bold("Subcommands:")}
+  agent [start|status|dispatch]     Always-on autonomous agent powered by Titan model
   check <cmd|- >                    Inspect a shell command or stdin before execution
   run <cmd>                         Zero-Bypass Execution: Verified execution with HMAC nonce
   exec -- <cmd...>                  Direct Execution: Transparent execution with argument preservation
@@ -87,20 +107,20 @@ ${c.bold("Subcommands:")}
 
 ${c.bold("Flags:")}
   -v, --version                     Show titan-firewall version
+  --task "<prompt>"                 Dispatch direct task to autonomous agent
+  --model-endpoint <url>            Override Titan model inference endpoint URL
   --json                            Output structured JSON for machine / subagent integration
   --dry-run                         Simulate execution verification without spawning child processes
   --no-color                        Disable ANSI colored terminal output
   --config <path>                   Path to custom titan-firewall configuration JSON
   --limit <num>                     Limit the number of log entries returned (default: 20)
 
-${c.bold("Pipeline Examples:")}
+${c.bold("Agent Examples:")}
+  titan-firewall agent --task "Run repository tests and report invariant health"
+  titan-firewall agent start
+  titan-firewall agent status
+  titan-firewall agent dispatch "Scan repository for secrets"
   git diff --staged | titan-firewall audit -
-  titan-firewall check "git status"
-  titan-firewall exec -- git status
-  titan-firewall run "npm test" --dry-run
-  titan-firewall logs --limit 10 --json
-  titan-firewall install-hooks
-  titan-firewall serve --port 8080
 `)
 	process.exit(0)
 }
@@ -137,6 +157,130 @@ const harness = new TitanFirewallHarness(customConfig)
 
 async function main() {
 	switch (command) {
+		case "agent": {
+			const sub = args[1]
+			const agent = new TitanAutonomousAgent(harness, {
+				modelConfig: modelEndpoint ? { endpointUrl: modelEndpoint } : undefined,
+			})
+
+			// 1. Direct Task Execution Flag (--task "...")
+			if (taskGoal || (sub && !["start", "status", "dispatch", "stop"].includes(sub))) {
+				const goal = taskGoal || args.slice(1).join(" ")
+				if (isJson) {
+					const task = await agent.executeTask(goal)
+					print(JSON.stringify(task, null, 2))
+					process.exit(task.status === "completed" ? 0 : 1)
+				} else {
+					print(`\n${c.bold(c.cyan("🤖 TITAN AUTONOMOUS AGENT ACTIVE"))}`)
+					print(`Model:   ${c.green("Qwen/Qwen3.8-27B-FP8 (GALX-Titan-27B)")}`)
+					print(`Goal:    ${goal}\n`)
+
+					const task = await agent.executeTask(goal)
+
+					for (const s of task.steps) {
+						print(`${c.bold(`[Step ${s.stepIndex}]`)} ${s.decision.action.toUpperCase()}`)
+						if (s.thoughtTrace) {
+							print(`  ${c.cyan("🧠 Thought:")} ${s.thoughtTrace}`)
+						}
+						if (s.decision.command) {
+							print(`  ${c.gray("Command:")} ${s.decision.command}`)
+						}
+						if (s.decision.path) {
+							print(`  ${c.gray("Path:")}    ${s.decision.path}`)
+						}
+						if (s.inspectionResult) {
+							const icon = s.inspectionResult.verdict === "APPROVED" ? c.green("✅ APPROVED") : c.red("❌ DROPPED")
+							print(`  ${c.gray("Firewall:")} ${icon} (${s.inspectionResult.category})`)
+							if (s.inspectionResult.reason) {
+								print(`  ${c.gray("Reason:")}   ${s.inspectionResult.reason}`)
+							}
+						}
+						if (s.executionOutput?.error) {
+							print(`  ${c.red("Error:")}    ${s.executionOutput.error}`)
+						}
+						if (s.executionOutput?.stdout) {
+							const preview = s.executionOutput.stdout.trim().split("\n").slice(0, 5).join("\n")
+							print(`  ${c.gray("Output:")}   ${preview}`)
+						}
+						print("")
+					}
+
+					print("--------------------------------------------------")
+					const statusText =
+						task.status === "completed" ? c.bold(c.green("COMPLETED")) : c.bold(c.red(task.status.toUpperCase()))
+					print(`Agent Task Status: ${statusText}`)
+					print(`Summary: ${task.resultSummary || "N/A"}\n`)
+					process.exit(task.status === "completed" ? 0 : 1)
+				}
+				break
+			}
+
+			// 2. Daemon Start
+			if (sub === "start") {
+				agent.start()
+				print(`\n${c.bold(c.cyan("🤖 TITAN ALWAYS-ON AGENT DAEMON STARTED"))}`)
+				print(`Model Foundation:   ${c.green("Qwen/Qwen3.8-27B-FP8 (GALX-Titan-27B)")}`)
+				print(`Monitoring Inbox:   .titan_tasks/inbox/`)
+				print(`Heartbeat:          Active (every 5000ms)`)
+				print(`Press Ctrl+C to shutdown.\n`)
+
+				const shutdown = () => {
+					print("\nStopping Titan Autonomous Agent daemon...")
+					agent.stop()
+					process.exit(0)
+				}
+				process.on("SIGINT", shutdown)
+				process.on("SIGTERM", shutdown)
+
+				// Keep event loop alive
+				setInterval(() => {}, 60000)
+				break
+			}
+
+			// 3. Agent Status
+			if (sub === "status") {
+				const status = agent.getStatus()
+				if (isJson) {
+					print(JSON.stringify(status, null, 2))
+				} else {
+					print(`\n${c.bold(c.cyan("🤖 TITAN AUTONOMOUS AGENT STATUS"))}`)
+					print("==================================================")
+					print(`Running:           ${status.isRunning ? c.green("YES (DAEMON)") : c.yellow("IDLE (ON-DEMAND)")}`)
+					print(`Model Foundation:  ${c.green(status.modelFoundation)}`)
+					print(`Active Task:       ${status.activeTaskId || "None"}`)
+					print(`Completed Tasks:   ${status.completedTasksCount}`)
+					print(`Pending Queue:     ${status.queueSize} task(s)`)
+					print(`Uptime:            ${status.uptimeSeconds}s`)
+					print("")
+				}
+				process.exit(0)
+				break
+			}
+
+			// 4. Dispatch Task to Queue
+			if (sub === "dispatch") {
+				const goal = args.slice(2).join(" ")
+				if (!goal) {
+					printErr("Error: Please provide a goal to dispatch. Example: titan-firewall agent dispatch 'run tests'")
+					process.exit(2)
+				}
+				const taskFile = path.join(process.cwd(), ".titan_tasks", "inbox", `task-${Date.now()}.json`)
+				fs.mkdirSync(path.dirname(taskFile), { recursive: true })
+				fs.writeFileSync(taskFile, JSON.stringify({ goal, createdAt: Date.now() }, null, 2), "utf8")
+				if (isJson) {
+					print(JSON.stringify({ enqueued: true, goal, path: taskFile }))
+				} else {
+					print(`\n${c.green("✅ Dispatched task to Always-On Agent queue:")}\n   ${goal}\n`)
+				}
+				process.exit(0)
+				break
+			}
+
+			printErr("Usage: titan-firewall agent [--task '<goal>'] [start|status|dispatch '<goal>']")
+			process.exit(2)
+			break
+		}
+
 		case "status": {
 			if (isJson) {
 				print(
@@ -399,12 +543,14 @@ fi
 _titan_firewall() {
   local -a commands
   commands=(
+    'agent:Always-on autonomous agent powered by Titan model'
     'check:Inspect a shell command or stdin before execution'
     'run:Zero-Bypass verified command execution'
     'exec:Transparent command execution with argument preservation'
     'check-tool:Inspect agent tool action'
     'audit:Audit file or stdin for AST cheating or bypasses'
     'verify:Run invariant self-diagnostics suite'
+    'test-rules:Dry-test active policy rules'
     'logs:Inspect recent firewall decisions'
     'cache:Inspect or purge Merkle cache'
     'status:Show firewall status and model certification'
@@ -418,12 +564,14 @@ _titan_firewall() {
 _titan_firewall "$@"`)
 			} else if (shell === "fish") {
 				print(`complete -c titan-firewall -f
+complete -c titan-firewall -n "__fish_use_subcommand" -a agent -d "Autonomous agent"
 complete -c titan-firewall -n "__fish_use_subcommand" -a check -d "Inspect shell command"
 complete -c titan-firewall -n "__fish_use_subcommand" -a run -d "Zero-bypass command execution"
 complete -c titan-firewall -n "__fish_use_subcommand" -a exec -d "Direct command execution"
 complete -c titan-firewall -n "__fish_use_subcommand" -a check-tool -d "Inspect agent tool action"
 complete -c titan-firewall -n "__fish_use_subcommand" -a audit -d "Audit file for AST cheating"
 complete -c titan-firewall -n "__fish_use_subcommand" -a verify -d "Run self-diagnostics"
+complete -c titan-firewall -n "__fish_use_subcommand" -a test-rules -d "Test policy rules"
 complete -c titan-firewall -n "__fish_use_subcommand" -a logs -d "Show audit logs"
 complete -c titan-firewall -n "__fish_use_subcommand" -a cache -d "Manage Merkle cache"
 complete -c titan-firewall -n "__fish_use_subcommand" -a status -d "Show firewall status"
@@ -434,7 +582,7 @@ complete -c titan-firewall -n "__fish_use_subcommand" -a serve -d "Start gateway
 			} else {
 				print(`_titan_firewall_completions() {
   local cur="\${COMP_WORDS[COMP_CWORD]}"
-  local commands="check run exec check-tool audit verify logs cache status init schema install-hooks serve"
+  local commands="agent check run exec check-tool audit verify test-rules logs cache status init schema install-hooks serve"
   if [ "$COMP_CWORD" -eq 1 ]; then
     COMPREPLY=( $(compgen -W "$commands" -- "$cur") )
   fi
@@ -642,6 +790,7 @@ complete -F _titan_firewall_completions titan-firewall`)
 			}
 
 			const startTime = Date.now()
+			const gatewayAgent = new TitanAutonomousAgent(harness)
 
 			const openApiSpec = {
 				openapi: "3.0.3",
@@ -661,6 +810,30 @@ complete -F _titan_firewall_completions titan-firewall`)
 						get: {
 							summary: "OpenAPI 3.0 Specification",
 							responses: { "200": { description: "OpenAPI document" } },
+						},
+					},
+					"/agent/status": {
+						get: {
+							summary: "Always-On Autonomous Agent Status",
+							responses: { "200": { description: "Current agent state and queue size" } },
+						},
+					},
+					"/agent/dispatch": {
+						post: {
+							summary: "Dispatch Autonomous Task to Titan Agent",
+							requestBody: {
+								required: true,
+								content: {
+									"application/json": {
+										schema: {
+											type: "object",
+											required: ["goal"],
+											properties: { goal: { type: "string" } },
+										},
+									},
+								},
+							},
+							responses: { "200": { description: "Task result or queued acknowledgment" } },
 						},
 					},
 					"/inspect": {
@@ -716,6 +889,36 @@ complete -F _titan_firewall_completions titan-firewall`)
 					return
 				}
 
+				if (req.method === "GET" && req.url === "/agent/status") {
+					res.writeHead(200, { "Content-Type": "application/json" })
+					res.end(JSON.stringify(gatewayAgent.getStatus(), null, 2))
+					return
+				}
+
+				if (req.method === "POST" && req.url === "/agent/dispatch") {
+					let body = ""
+					req.on("data", (chunk) => {
+						body += chunk
+					})
+					req.on("end", async () => {
+						try {
+							const data = JSON.parse(body)
+							if (!data.goal) {
+								res.writeHead(400, { "Content-Type": "application/json" })
+								res.end(JSON.stringify({ error: "Missing required 'goal' field" }))
+								return
+							}
+							const task = await gatewayAgent.executeTask(data.goal)
+							res.writeHead(200, { "Content-Type": "application/json" })
+							res.end(JSON.stringify(task))
+						} catch (err: unknown) {
+							res.writeHead(500, { "Content-Type": "application/json" })
+							res.end(JSON.stringify({ error: String(err) }))
+						}
+					})
+					return
+				}
+
 				if (req.method === "GET" && req.url === "/logs") {
 					const logs = harness.getAuditLogs({ limit: logLimit })
 					res.writeHead(200, { "Content-Type": "application/json" })
@@ -732,6 +935,7 @@ complete -F _titan_firewall_completions titan-firewall`)
 							mode: "STANDALONE_SENTINEL",
 							uptimeSeconds: Math.floor((Date.now() - startTime) / 1000),
 							cacheEntries: harness.getCacheStats().entryCount,
+							agent: gatewayAgent.getStatus(),
 							timestamp: Date.now(),
 						}),
 					)
@@ -791,6 +995,7 @@ complete -F _titan_firewall_completions titan-firewall`)
 				}
 
 				// Live Sentinel Dashboard HTML
+				const agentInfo = gatewayAgent.getStatus()
 				res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
 				res.end(`<!DOCTYPE html>
 <html lang="en">
@@ -801,6 +1006,7 @@ complete -F _titan_firewall_completions titan-firewall`)
 		body { background: #0b0f19; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2rem; }
 		.card { background: #151d2f; border: 1px solid #1e293b; border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem; max-width: 800px; }
 		.badge { background: #10b98122; color: #10b981; border: 1px solid #10b98155; padding: 0.25rem 0.5rem; border-radius: 4px; font-weight: bold; }
+		.badge-agent { background: #38bdf822; color: #38bdf8; border: 1px solid #38bdf855; padding: 0.25rem 0.5rem; border-radius: 4px; font-weight: bold; }
 		h1 { color: #38bdf8; margin-top: 0; }
 		a { color: #38bdf8; text-decoration: none; }
 		a:hover { text-decoration: underline; }
@@ -810,13 +1016,18 @@ complete -F _titan_firewall_completions titan-firewall`)
 <body>
 	<div class="card">
 		<h1>🛡️ TITAN-FIREWALL Sentinel Gateway</h1>
-		<p><span class="badge">RUNTIME READY</span> Zero-Trust Execution Harness for AI Agents</p>
+		<p>
+			<span class="badge">RUNTIME READY</span>
+			<span class="badge-agent">ALWAYS-ON AGENT: ${agentInfo.modelFoundation}</span>
+		</p>
 		<hr style="border-color: #1e293b; margin: 1rem 0;">
-		<p><strong>Uptime:</strong> ${Math.floor((Date.now() - startTime) / 1000)}s | <strong>Cache Entries:</strong> ${harness.getCacheStats().entryCount}</p>
+		<p><strong>Uptime:</strong> ${Math.floor((Date.now() - startTime) / 1000)}s | <strong>Completed Tasks:</strong> ${agentInfo.completedTasksCount} | <strong>Cache Entries:</strong> ${harness.getCacheStats().entryCount}</p>
 		<h3>Available Endpoints:</h3>
 		<ul>
 			<li><a href="/health"><code>GET /health</code></a> - Gateway liveness probe</li>
 			<li><a href="/openapi.json"><code>GET /openapi.json</code></a> - OpenAPI 3.0 Specification</li>
+			<li><a href="/agent/status"><code>GET /agent/status</code></a> - Autonomous Agent Status & Metrics</li>
+			<li><code>POST /agent/dispatch</code> - Dispatch task to Autonomous Titan Agent</li>
 			<li><a href="/logs"><code>GET /logs</code></a> - Recent Decision Audit Trail</li>
 			<li><code>POST /inspect</code> - Pre-flight action evaluation</li>
 			<li><code>POST /execute</code> - Zero-bypass command execution</li>
@@ -829,6 +1040,7 @@ complete -F _titan_firewall_completions titan-firewall`)
 			// Graceful HTTP shutdown
 			const shutdown = () => {
 				print("\nShutting down TITAN-FIREWALL gateway...")
+				gatewayAgent.stop()
 				server.close(() => {
 					process.exit(0)
 				})
@@ -839,6 +1051,7 @@ complete -F _titan_firewall_completions titan-firewall`)
 			server.listen(port, () => {
 				print(`\n🛡️  TITAN-FIREWALL Standalone Gateway listening on http://localhost:${port}`)
 				print(`Dashboard:   http://localhost:${port}/`)
+				print(`Agent API:   http://localhost:${port}/agent/status`)
 				print(`OpenAPI:     http://localhost:${port}/openapi.json`)
 				print(`Health:      http://localhost:${port}/health\n`)
 			})
