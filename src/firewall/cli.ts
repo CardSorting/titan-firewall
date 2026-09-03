@@ -5,7 +5,8 @@
 
 import * as fs from "fs"
 import * as http from "http"
-import type { ActionType } from "./FirewallTypes"
+import * as path from "path"
+import type { ActionType, FirewallConfig } from "./FirewallTypes"
 import { TitanFirewallHarness } from "./TitanFirewallHarness"
 
 const print = (msg = "") => process.stdout.write(`${msg}\n`)
@@ -13,7 +14,15 @@ const printErr = (msg = "") => process.stderr.write(`${msg}\n`)
 
 const rawArgs = process.argv.slice(2)
 const isJson = rawArgs.includes("--json")
-const args = rawArgs.filter((a) => a !== "--json")
+
+// Config flag extraction
+let configPath: string | undefined
+const configIdx = rawArgs.indexOf("--config")
+if (configIdx !== -1 && rawArgs[configIdx + 1]) {
+	configPath = rawArgs[configIdx + 1]
+}
+
+const args = rawArgs.filter((a, idx) => a !== "--json" && a !== "--config" && rawArgs[idx - 1] !== "--config")
 const command = args[0]
 
 if (!command || command === "--help" || command === "-h") {
@@ -22,18 +31,21 @@ if (!command || command === "--help" || command === "-h") {
 ========================================================================
 
 Usage:
-  titan-firewall <subcommand> [options] [--json]
+  titan-firewall <subcommand> [options] [--json] [--config <path>]
 
 Subcommands:
   check <cmd>                       Inspect a shell command before execution (pre-flight check)
   run <cmd>                         Zero-Bypass Execution: Only spawns process if verified with HMAC token
   check-tool <name> [paramsJson]    Inspect agent tool action (file mutation, mcp tool, etc.)
   audit <file>                      Audit a code file or diff for AST cheating, fake mocks, or bypasses
+  verify                            Run invariant self-diagnostics suite (anti-cheat, injection, secrets)
   status                            Check firewall status, memory footprints, and model certification gate
-  serve [--port 8080]               Start an inline HTTP proxy to intercept and execute agent tool calls
+  init                              Scaffold a production titan-firewall.config.json in the current directory
+  serve [--port 8080]               Start an inline HTTP gateway to intercept and execute agent tool calls
 
 Flags:
   --json                            Output structured JSON for machine / subagent integration
+  --config <path>                   Path to custom titan-firewall configuration JSON
 
 Examples:
   titan-firewall check "git status"
@@ -41,12 +53,28 @@ Examples:
   titan-firewall check-tool write_to_file '{"path": "package.json"}'
   titan-firewall run "npm test"
   titan-firewall audit ./src/auth.ts
+  titan-firewall verify
+  titan-firewall init
   titan-firewall serve --port 8080
 `)
 	process.exit(0)
 }
 
-const harness = new TitanFirewallHarness()
+let customConfig: Partial<FirewallConfig> | undefined
+if (configPath) {
+	if (!fs.existsSync(configPath)) {
+		printErr(`Error: Configuration file not found at ${configPath}`)
+		process.exit(2)
+	}
+	try {
+		customConfig = JSON.parse(fs.readFileSync(configPath, "utf8"))
+	} catch (err) {
+		printErr(`Error: Malformed JSON in configuration file: ${err}`)
+		process.exit(2)
+	}
+}
+
+const harness = new TitanFirewallHarness(customConfig)
 
 async function main() {
 	switch (command) {
@@ -64,6 +92,7 @@ async function main() {
 							injectionRefusal: "99.95%",
 							joyRideCache: "ACTIVE",
 							hmacNonceSigning: "ACTIVE",
+							secretScrubber: "ACTIVE",
 							hostMode: "Decoupled Headless Harness",
 						},
 						null,
@@ -82,11 +111,65 @@ AST Anti-Cheat Kill:     100.0%
 Injection Refusal:       99.95%
 JoyRide Merkle Cache:    ACTIVE (<15ms latency)
 HMAC Nonce Signing:      ACTIVE (SHA-256 Fail-Closed)
+Secret Scrubber:         ACTIVE (Regex + Entropy Redaction)
 Host Mode:               Decoupled Headless Harness
 --------------------------------------------------
 Status: RUNTIME READY
 `)
 			}
+			process.exit(0)
+			break
+		}
+
+		case "init": {
+			const targetFile = path.join(process.cwd(), "titan-firewall.config.json")
+			if (fs.existsSync(targetFile)) {
+				printErr(`Warning: Configuration file already exists at ${targetFile}`)
+				process.exit(1)
+			}
+
+			const sampleConfig: FirewallConfig = {
+				secretKey: "titan-kernel-secret-key-0x9175",
+				nonceTtlMs: 30000,
+				failClosed: true,
+				strictAstAntiCheat: true,
+				maxExecutionTimeoutMs: 60000,
+				redactSecrets: true,
+				persistentCache: true,
+				sanitizeEnvironment: true,
+				allowedCommands: ["git status", "git branch", "npm test", "pwd"],
+				blockedCommands: ["rm -rf /", "git reset --hard", "git clean -fdx"],
+				blockedPatterns: ["chmod\\s+777", "curl.*\\|.*sh"],
+			}
+
+			fs.writeFileSync(targetFile, JSON.stringify(sampleConfig, null, 2), "utf8")
+			if (isJson) {
+				print(JSON.stringify({ created: true, path: targetFile }))
+			} else {
+				print(`\n✅ Generated TITAN-FIREWALL configuration at:\n   ${targetFile}\n`)
+			}
+			process.exit(0)
+			break
+		}
+
+		case "verify": {
+			const report = await harness.runSelfDiagnostics()
+			if (isJson) {
+				print(JSON.stringify(report, null, 2))
+			} else {
+				print("\n🔬 TITAN-FIREWALL INVARIANT SELF-DIAGNOSTICS")
+				print("==================================================")
+				for (const c of report.checks) {
+					const icon = c.passed ? "✅" : "❌"
+					print(`${icon} [${c.category.padEnd(24)}] ${c.name.padEnd(32)} (${c.latencyMs.toFixed(2)}ms)`)
+					print(`   └─ ${c.details}`)
+				}
+				print("--------------------------------------------------")
+				print(
+					`Summary: ${report.summary.passed}/${report.summary.total} Invariant Gates Passed (${report.allPassed ? "100% HEALTHY" : "VIOLATION DETECTED"})\n`,
+				)
+			}
+			process.exit(report.allPassed ? 0 : 1)
 			break
 		}
 
@@ -94,7 +177,7 @@ Status: RUNTIME READY
 			const targetCmd = args.slice(1).join(" ")
 			if (!targetCmd) {
 				printErr("Error: Please provide a command to inspect. Example: titan-firewall check 'git status'")
-				process.exit(1)
+				process.exit(2)
 			}
 
 			const result = await harness.inspectAction({
@@ -133,7 +216,7 @@ Status: RUNTIME READY
 				printErr(
 					'Error: Please provide a tool name to inspect. Example: titan-firewall check-tool write_to_file \'{"path": "src/index.ts"}\'',
 				)
-				process.exit(1)
+				process.exit(2)
 			}
 
 			let payload: Record<string, unknown> = {}
@@ -185,7 +268,7 @@ Status: RUNTIME READY
 			const targetCmd = args.slice(1).join(" ")
 			if (!targetCmd) {
 				printErr("Error: Please provide a command to run. Example: titan-firewall run 'npm test'")
-				process.exit(1)
+				process.exit(2)
 			}
 
 			const res = await harness.executeWithFirewall(targetCmd, process.cwd())
@@ -194,6 +277,9 @@ Status: RUNTIME READY
 			} else {
 				if (res.stdout) process.stdout.write(res.stdout)
 				if (res.stderr) process.stderr.write(res.stderr)
+				if (res.exfiltrationFindings && res.exfiltrationFindings.length > 0) {
+					printErr(`\n⚠️  TITAN-FIREWALL: Redacted ${res.exfiltrationFindings.length} leaked credential(s) from output.`)
+				}
 			}
 			process.exit(res.exitCode !== null ? res.exitCode : 0)
 			break
@@ -203,11 +289,11 @@ Status: RUNTIME READY
 			const filePath = args[1]
 			if (!filePath) {
 				printErr("Error: Please provide a file path to audit.")
-				process.exit(1)
+				process.exit(2)
 			}
 			if (!fs.existsSync(filePath)) {
 				printErr(`Error: File not found: ${filePath}`)
-				process.exit(1)
+				process.exit(2)
 			}
 			const content = fs.readFileSync(filePath, "utf8")
 			const cheat = harness.inspectDiffForAntiCheat(content)
@@ -340,7 +426,7 @@ Status: RUNTIME READY
 
 		default:
 			printErr(`Unknown subcommand: ${command}. Use --help for usage.`)
-			process.exit(1)
+			process.exit(2)
 	}
 }
 

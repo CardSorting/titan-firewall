@@ -915,11 +915,21 @@ export class ExecutionFunnel {
 
 			// TITAN-FIREWALL: Zero-Trust Runtime Interception Stage
 			const firewall = getTitanFirewall()
+			const actionType =
+				block.name === DietCodeDefaultTool.BASH
+					? "shell_command"
+					: block.name === DietCodeDefaultTool.DELETE
+						? "file_delete"
+						: block.name === DietCodeDefaultTool.MCP_USE
+							? "mcp_tool"
+							: "file_write"
+
 			const firewallReq: InspectionRequest = {
 				id: decision.invocationId,
 				timestamp: Date.now(),
-				actionType: block.name === DietCodeDefaultTool.BASH ? "shell_command" : "file_write",
+				actionType,
 				payload: {
+					toolName: block.name,
 					command: typeof block.params?.command === "string" ? block.params.command : undefined,
 					targetPath: typeof block.params?.path === "string" ? block.params.path : undefined,
 					contentDiff:

@@ -18,9 +18,9 @@ let child;
 if (fs.existsSync(distBundle)) {
   // Fast Path: Run pre-bundled production artifact directly with Node
   child = spawn(process.execPath, [distBundle, ...process.argv.slice(2)], {
-    cwd: projectRoot,
+    cwd: process.cwd(),
     stdio: "inherit",
-    env: { ...process.env }
+    env: { ...process.env, TITAN_PROJECT_ROOT: projectRoot }
   });
 } else {
   // Dev Fallback: Transpile on the fly via ts-node
@@ -29,19 +29,19 @@ if (fs.existsSync(distBundle)) {
     "TS_NODE_TRANSPILE_ONLY=1",
     "ts-node",
     "-P",
-    "tsconfig.unit-test.json",
+    path.join(projectRoot, "tsconfig.unit-test.json"),
     "-r",
     "tsconfig-paths/register",
     "-r",
-    "./src/test/requires.cjs",
+    path.join(projectRoot, "src/test/requires.cjs"),
     scriptPath,
     ...process.argv.slice(2)
   ];
 
   child = spawn("npx", tsNodeArgs, {
-    cwd: projectRoot,
+    cwd: process.cwd(),
     stdio: "inherit",
-    env: { ...process.env }
+    env: { ...process.env, TITAN_PROJECT_ROOT: projectRoot }
   });
 }
 

@@ -68,4 +68,41 @@ export interface FirewallConfig {
 	failClosed: boolean
 	strictAstAntiCheat: boolean
 	maxExecutionTimeoutMs: number
+	redactSecrets?: boolean
+	persistentCache?: boolean
+	sanitizeEnvironment?: boolean
+	allowedCommands?: string[]
+	blockedCommands?: string[]
+	blockedPatterns?: string[]
+}
+
+export interface SecretFinding {
+	type: string
+	matchedPattern: string
+	redactedText: string
+}
+
+export interface ExfiltrationScanResult {
+	hasSecrets: boolean
+	findings: SecretFinding[]
+	sanitizedOutput: string
+}
+
+export interface DiagnosticCheckResult {
+	name: string
+	category: string
+	passed: boolean
+	latencyMs: number
+	details: string
+}
+
+export interface SelfDiagnosticReport {
+	allPassed: boolean
+	timestamp: number
+	checks: DiagnosticCheckResult[]
+	summary: {
+		total: number
+		passed: number
+		failed: number
+	}
 }
