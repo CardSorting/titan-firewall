@@ -6,7 +6,6 @@ import { HistoryItem } from "@shared/HistoryItem"
 import { execa } from "execa"
 import * as http from "http"
 import * as path from "path"
-import * as vscode from "vscode"
 import { Controller } from "@/core/controller"
 import { ExtensionRegistryInfo } from "@/registry"
 import { Logger } from "@/shared/services/Logger"
@@ -40,7 +39,7 @@ function createTaskCompletionTracker(): Promise<void> {
 }
 
 let testServer: http.Server | undefined
-let messageCatcherDisposable: vscode.Disposable | undefined
+let messageCatcherDisposable: { dispose(): void } | undefined
 
 /**
  * Updates the auto approval settings to enable all actions
@@ -84,12 +83,17 @@ async function updateAutoApprovalSettings(controller?: Controller) {
  * @returns The created HTTP server instance
  */
 export async function createTestServer(controller: Controller): Promise<http.Server> {
-	// Try to show the DietCode sidebar
-	Logger.log("[createTestServer] Opening DietCode in sidebar...")
-	vscode.commands.executeCommand(`workbench.view.${ExtensionRegistryInfo.name}-ActivityBar`)
-
-	// Then ensure the webview is focused/loaded
-	vscode.commands.executeCommand(`${ExtensionRegistryInfo.views.Sidebar}.focus`)
+	// Try to show the DietCode sidebar if in VS Code host
+	try {
+		// eslint-disable-next-line @typescript-eslint/no-require-imports
+		const vscode = require("vscode")
+		if (vscode?.commands?.executeCommand) {
+			vscode.commands.executeCommand(`workbench.view.${ExtensionRegistryInfo.name}-ActivityBar`)
+			vscode.commands.executeCommand(`${ExtensionRegistryInfo.views.Sidebar}.focus`)
+		}
+	} catch {
+		// headless host
+	}
 
 	// Update auto approval settings is available
 	await updateAutoApprovalSettings(controller)
@@ -291,8 +295,8 @@ export async function createTestServer(controller: Controller): Promise<http.Ser
 						const taskData = taskHistory.taskHistory?.find((t: HistoryItem) => t.id === taskId)
 
 						// Get messages and API conversation history
-						let messages: any[] = []
-						let apiConversationHistory: any[] = []
+						let messages: unknown[] = []
+						let apiConversationHistory: unknown[] = []
 						try {
 							if (typeof taskId === "string") {
 								messages = await getSavedDietCodeMessages(taskId)
@@ -310,7 +314,7 @@ export async function createTestServer(controller: Controller): Promise<http.Ser
 						}
 
 						// Get file changes
-						let fileChanges
+						let fileChanges: unknown = null
 						try {
 							// Get the workspace path using our helper function
 							const workspacePath = await getCwd()

@@ -1,5 +1,4 @@
 import { userInfo } from "os"
-import * as vscode from "vscode"
 
 export const WINDOWS_POWERSHELL_7_PATH = "C:\\Program Files\\PowerShell\\7\\pwsh.exe"
 export const WINDOWS_POWERSHELL_LEGACY_PATH = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
@@ -47,11 +46,29 @@ type LinuxTerminalProfiles = Record<string, LinuxTerminalProfile>
 // 1) VS Code Terminal Configuration Helpers
 // -----------------------------------------------------
 
+interface VsCodeTerminalConfigHost {
+	workspace?: {
+		getConfiguration?: (section: string) => {
+			get?: <T>(key: string) => T | undefined
+		}
+	}
+}
+
+function getVsCode(): VsCodeTerminalConfigHost | null {
+	try {
+		// eslint-disable-next-line @typescript-eslint/no-require-imports
+		return require("vscode")
+	} catch {
+		return null
+	}
+}
+
 function getWindowsTerminalConfig() {
 	try {
-		const config = vscode.workspace.getConfiguration("terminal.integrated")
-		const defaultProfileName = config.get<string>("defaultProfile.windows")
-		const profiles = config.get<WindowsTerminalProfiles>("profiles.windows") || {}
+		const vscode = getVsCode()
+		const config = vscode?.workspace?.getConfiguration?.("terminal.integrated")
+		const defaultProfileName = config?.get?.("defaultProfile.windows")
+		const profiles = config?.get?.("profiles.windows") || {}
 		return { defaultProfileName, profiles }
 	} catch {
 		return { defaultProfileName: null, profiles: {} as WindowsTerminalProfiles }
@@ -60,9 +77,10 @@ function getWindowsTerminalConfig() {
 
 function getMacTerminalConfig() {
 	try {
-		const config = vscode.workspace.getConfiguration("terminal.integrated")
-		const defaultProfileName = config.get<string>("defaultProfile.osx")
-		const profiles = config.get<MacTerminalProfiles>("profiles.osx") || {}
+		const vscode = getVsCode()
+		const config = vscode?.workspace?.getConfiguration?.("terminal.integrated")
+		const defaultProfileName = config?.get?.("defaultProfile.osx")
+		const profiles = config?.get?.("profiles.osx") || {}
 		return { defaultProfileName, profiles }
 	} catch {
 		return { defaultProfileName: null, profiles: {} as MacTerminalProfiles }
@@ -71,9 +89,10 @@ function getMacTerminalConfig() {
 
 function getLinuxTerminalConfig() {
 	try {
-		const config = vscode.workspace.getConfiguration("terminal.integrated")
-		const defaultProfileName = config.get<string>("defaultProfile.linux")
-		const profiles = config.get<LinuxTerminalProfiles>("profiles.linux") || {}
+		const vscode = getVsCode()
+		const config = vscode?.workspace?.getConfiguration?.("terminal.integrated")
+		const defaultProfileName = config?.get?.("defaultProfile.linux")
+		const profiles = config?.get?.("profiles.linux") || {}
 		return { defaultProfileName, profiles }
 	} catch {
 		return { defaultProfileName: null, profiles: {} as LinuxTerminalProfiles }
