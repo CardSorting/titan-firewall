@@ -1,10 +1,21 @@
 import { DiffViewProvider } from "@integrations/editor/DiffViewProvider"
 import * as path from "path"
 import * as vscode from "vscode"
-import { DecorationController } from "@/hosts/vscode/DecorationController"
-import { NotebookDiffView } from "@/hosts/vscode/NotebookDiffView"
 import { Logger } from "@/shared/services/Logger"
 import { arePathsEqual } from "@/utils/path"
+
+class DecorationController {
+	constructor(_type: string, _editor?: vscode.TextEditor) {}
+	addLines(_start: number, _end: number) {}
+	setActiveLine(_line: number) {}
+	updateOverlayAfterLine(_line: number, _lines: number) {}
+	clear() {}
+}
+
+class NotebookDiffView {
+	async open(_path?: string, _editor?: vscode.TextEditor) {}
+	async cleanup() {}
+}
 
 export const DIFF_VIEW_URI_SCHEME = "dietcode-diff"
 
