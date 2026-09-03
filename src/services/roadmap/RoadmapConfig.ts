@@ -98,11 +98,21 @@ function loadFromEnv(): Partial<RoadmapConfig> {
 	return patch
 }
 
+interface RoadmapVsCodeHost {
+	workspace?: {
+		getConfiguration?: (section: string) => {
+			has?: (key: string) => boolean
+			get?: <T>(key: string) => T | undefined
+		}
+	}
+}
+
 function loadFromVSCodeSettings(): Partial<RoadmapConfig> {
 	try {
 		// eslint-disable-next-line @typescript-eslint/no-require-imports
-		const vscode = require("vscode") as typeof import("vscode")
-		const cfg = vscode.workspace.getConfiguration("lumi.roadmap")
+		const vscode = require("vscode") as RoadmapVsCodeHost
+		const cfg = vscode?.workspace?.getConfiguration?.("lumi.roadmap")
+		if (!cfg) return {}
 		const patch: Partial<RoadmapConfig> = {}
 		const mapping: Array<[keyof RoadmapConfig, string]> = [
 			["enabled", "enabled"],
@@ -119,18 +129,12 @@ function loadFromVSCodeSettings(): Partial<RoadmapConfig> {
 			["fail_closed_completion_gates", "failClosedCompletionGates"],
 		]
 		for (const [field, vscodeKey] of mapping) {
-			if (cfg.has(vscodeKey)) {
-				patch[field] = cfg.get(vscodeKey) as never
+			if (cfg.has?.(vscodeKey)) {
+				patch[field] = cfg.get?.(vscodeKey) as never
 			}
 		}
-		if (cfg.has("staleCheckpointDays")) {
-			patch.stale_checkpoint_days = Math.max(1, cfg.get<number>("staleCheckpointDays") ?? 7)
-		}
-		if (cfg.has("gitTimeoutSeconds")) {
-			patch.git_timeout_seconds = Math.max(1, cfg.get<number>("gitTimeoutSeconds") ?? 5)
-		}
-		if (cfg.has("evidenceCacheTtlSeconds")) {
-			patch.evidence_cache_ttl_seconds = Math.max(0, cfg.get<number>("evidenceCacheTtlSeconds") ?? 15)
+		if (cfg.has?.("evidenceCacheTtlSeconds")) {
+			patch.evidence_cache_ttl_seconds = Math.max(0, cfg.get?.<number>("evidenceCacheTtlSeconds") ?? 15)
 		}
 		return patch
 	} catch {

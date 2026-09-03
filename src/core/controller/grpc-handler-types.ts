@@ -18,4 +18,4 @@ export type StreamingResponseHandler<TResponse = unknown> = (
 	sequenceNumber?: number,
 ) => Promise<void>
 
-export type PostMessageToWebview = (message: ExtensionMessage) => Thenable<boolean | undefined>
+export type PostMessageToWebview = (message: ExtensionMessage) => Promise<boolean | undefined>

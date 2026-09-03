@@ -4,7 +4,6 @@ import chokidar from "chokidar"
 import { afterEach, beforeEach, describe, it } from "mocha"
 import * as path from "path"
 import * as sinon from "sinon"
-import * as vscode from "vscode"
 import { Controller } from "@/core/controller"
 import { HostProvider } from "@/hosts/host-provider"
 import { setVscodeHostProviderMock } from "@/test/host-provider-test-utils"
@@ -16,7 +15,6 @@ describe("FileContextTracker", () => {
 	const taskId = "test-task-id"
 
 	let sandbox: sinon.SinonSandbox
-	let _mockWorkspace: sinon.SinonStub
 	let mockFileSystemWatcher: any
 	let chokidarWatchStub: sinon.SinonStub
 	let tracker: FileContextTracker
@@ -26,15 +24,6 @@ describe("FileContextTracker", () => {
 
 	beforeEach(() => {
 		sandbox = sinon.createSandbox()
-
-		// Mock vscode workspace
-		_mockWorkspace = sandbox.stub(vscode.workspace, "workspaceFolders").value([
-			{
-				uri: {
-					fsPath: "/mock/workspace",
-				},
-			} as vscode.WorkspaceFolder,
-		])
 
 		// Mock chokidar file watcher
 		mockFileSystemWatcher = {
@@ -197,7 +186,7 @@ describe("FileContextTracker", () => {
 		const callback = mockFileSystemWatcher.on.firstCall.args[1]
 
 		// Directly call the callback to simulate a file change event
-		callback(vscode.Uri.file(path.resolve("/mock/workspace", filePath)))
+		callback(path.resolve("/mock/workspace", filePath))
 
 		// Verify trackFileContext was called with the right parameters
 		expect(trackFileContextSpy.calledWith(filePath, "user_edited")).to.be.true
@@ -225,7 +214,7 @@ describe("FileContextTracker", () => {
 		const callback = mockFileSystemWatcher.on.firstCall.args[1]
 
 		// Directly call the callback to simulate a file change event
-		callback(vscode.Uri.file(path.resolve("/mock/workspace", filePath)))
+		callback(path.resolve("/mock/workspace", filePath))
 
 		// Verify trackFileContext was not called with user_edited
 		expect(trackFileContextSpy.calledWith(filePath, "user_edited")).to.be.false

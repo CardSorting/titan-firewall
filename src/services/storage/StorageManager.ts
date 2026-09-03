@@ -112,15 +112,19 @@ export class StorageManager {
 		const globalPath = HostProvider.get().globalStorageFsPath
 		const cacheDir = path.join(globalPath, "cache")
 
-		const effectiveMaxAgeMs =
-			maxAgeMs ??
-			(typeof process !== "undefined" && process.env.JEST_WORKER_ID === undefined
-				? (await import("vscode")).workspace.getConfiguration("lumi").get<number>("storage.maxCacheAgeDays", 7) *
-					24 *
-					60 *
-					60 *
-					1000
-				: 7 * 24 * 60 * 60 * 1000)
+		let maxDays = 7
+		try {
+			// eslint-disable-next-line @typescript-eslint/no-require-imports
+			const vscode = require("vscode")
+			const cfgDays = vscode?.workspace?.getConfiguration?.("lumi")?.get?.("storage.maxCacheAgeDays")
+			if (typeof cfgDays === "number") {
+				maxDays = cfgDays
+			}
+		} catch {
+			// headless harness
+		}
+
+		const effectiveMaxAgeMs = maxAgeMs ?? maxDays * 24 * 60 * 60 * 1000
 
 		try {
 			if (await fileExistsAtPath(cacheDir)) {

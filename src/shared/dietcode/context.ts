@@ -206,5 +206,5 @@ interface Extension<T> {
 	 *
 	 * @returns A promise that will resolve when this extension has been activated.
 	 */
-	activate(): Thenable<T>
+	activate(): Promise<T>
 }

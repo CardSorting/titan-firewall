@@ -2,7 +2,7 @@ import { getShell } from "@utils/shell"
 import { expect } from "chai"
 import { afterEach, beforeEach, describe, it } from "mocha"
 import { userInfo } from "os"
-import * as vscode from "vscode"
+import * as vscode from "./vscode-mock"
 
 describe("Shell Detection Tests", () => {
 	let originalPlatform: string

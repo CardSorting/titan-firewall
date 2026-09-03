@@ -1,10 +1,19 @@
 import path from "node:path"
 
-let vscode: typeof import("vscode") | undefined
+interface CommandSanitizerVsCodeHost {
+	workspace?: {
+		getConfiguration?: (section: string) => {
+			get?: <T>(key: string) => T | undefined
+		}
+	}
+}
+
+let vscode: CommandSanitizerVsCodeHost | undefined
 try {
+	// eslint-disable-next-line @typescript-eslint/no-require-imports
 	vscode = require("vscode")
 } catch {
-	// Not in VS Code environment (e.g. tests)
+	// Not in VS Code environment (e.g. tests or headless harness)
 }
 
 export interface CommandValidationResult {
@@ -704,8 +713,8 @@ function checkAllowedCommand(command: string): boolean {
 
 	if (vscode?.workspace) {
 		try {
-			const config = vscode.workspace.getConfiguration("lumi")
-			const allowedCommands = config.get<string[]>("allowedInteractiveCommands") || []
+			const config = vscode.workspace.getConfiguration?.("lumi")
+			const allowedCommands = config?.get?.<string[]>("allowedInteractiveCommands") || []
 			if (
 				allowedCommands.some((pat: string) => {
 					const escaped = pat.replace(/[-/\\^$+?.()|[\]{}]/g, "\\$&")
@@ -743,8 +752,8 @@ export function getSanitizerMode(): "blocking" | "advisory" | "disabled" {
 
 	if (vscode?.workspace) {
 		try {
-			const config = vscode.workspace.getConfiguration("lumi")
-			return config.get<"blocking" | "advisory" | "disabled">("commandSanitizerMode") || "advisory"
+			const config = vscode.workspace.getConfiguration?.("lumi")
+			return config?.get?.<"blocking" | "advisory" | "disabled">("commandSanitizerMode") || "advisory"
 		} catch {
 			// Ignore config lookup error
 		}
