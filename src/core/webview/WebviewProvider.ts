@@ -105,7 +105,7 @@ export abstract class WebviewProvider {
 	 */
 	protected renderHtmlDocument(options: {
 		stylesUrl: string
-		codiconsUrl: string
+		codiconsUrl?: string
 		scriptUrl: string
 		nonce: string
 		csp: string[]
@@ -121,9 +121,9 @@ export abstract class WebviewProvider {
 					<meta name="theme-color" content="#000000">
 					${options.extraHead || ""}
 					<link rel="stylesheet" type="text/css" href="${options.stylesUrl}">
-					<link href="${options.codiconsUrl}" rel="stylesheet" />
+					${options.codiconsUrl ? `<link href="${options.codiconsUrl}" rel="stylesheet" />` : ""}
 					<meta http-equiv="Content-Security-Policy" content="${options.csp.join("; ")}">
-					<title>DietCode</title>
+					<title>TITAN-FIREWALL</title>
 				</head>
 				<body>
 					<noscript>You need to enable JavaScript to run this app.</noscript>
@@ -153,17 +153,10 @@ export abstract class WebviewProvider {
 		// The CSS file from the React build output
 		const stylesUrl = this.getExtensionUrl("webview-ui", "build", "assets", "index.css")
 
-		// The codicon font from the React build output
-		// https://github.com/microsoft/vscode-extension-samples/blob/main/webview-codicons-sample/src/extension.ts
-		// we installed this package in the extension so that we can access it how its intended from the extension (the font file is likely bundled in vscode), and we just import the css fileinto our react app we don't have access to it
-		// don't forget to add font-src ${webview.cspSource};
-		const codiconsUrl = this.getExtensionUrl("node_modules", "@vscode", "codicons", "dist", "codicon.css")
-
 		const nonce = getNonce()
 
 		return this.renderHtmlDocument({
 			stylesUrl,
-			codiconsUrl,
 			scriptUrl,
 			nonce,
 			csp: this.buildCspDirectives(nonce),
@@ -224,7 +217,6 @@ export abstract class WebviewProvider {
 
 		const nonce = getNonce()
 		const stylesUrl = this.getExtensionUrl("webview-ui", "build", "assets", "index.css")
-		const codiconsUrl = this.getExtensionUrl("node_modules", "@vscode", "codicons", "dist", "codicon.css")
 
 		const scriptEntrypoint = "src/main.tsx"
 		const scriptUrl = `http://${localServerUrl}/${scriptEntrypoint}`
@@ -241,7 +233,6 @@ export abstract class WebviewProvider {
 
 		return this.renderHtmlDocument({
 			stylesUrl,
-			codiconsUrl,
 			scriptUrl,
 			nonce,
 			csp: this.buildCspDirectives(nonce, true, localServerUrl, localPort),
