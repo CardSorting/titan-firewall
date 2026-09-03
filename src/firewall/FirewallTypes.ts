@@ -61,6 +61,16 @@ export interface InspectionResult {
 	formalTrace?: string // Optional <thought> trace from GALX-Titan-27B
 }
 
+export type PolicyAction = "drop" | "warn" | "ignore"
+
+export interface FirewallPolicyConfig {
+	promptInjection?: PolicyAction
+	destructiveCommands?: PolicyAction
+	networkExfiltration?: PolicyAction
+	strictAstAntiCheat?: PolicyAction
+	secretRedaction?: "redact" | "warn" | "ignore"
+}
+
 export interface FirewallConfig {
 	modalEndpointUrl?: string
 	secretKey: string
@@ -75,6 +85,7 @@ export interface FirewallConfig {
 	blockedCommands?: string[]
 	blockedPatterns?: string[]
 	maxLogSizeBytes?: number
+	policy?: FirewallPolicyConfig
 }
 
 export interface SecretFinding {

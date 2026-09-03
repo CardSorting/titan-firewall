@@ -194,7 +194,7 @@ const baseConfig = {
 	},
 }
 
-// Firewall Standalone CLI configuration (Default)
+// Firewall Standalone CLI configuration
 const firewallBuildConfig = {
 	...baseConfig,
 	entryPoints: ["src/firewall/cli.ts"],
@@ -204,13 +204,24 @@ const firewallBuildConfig = {
 	sourcemap: false,
 }
 
+// Programmatic SDK Library configuration
+const sdkBuildConfig = {
+	...baseConfig,
+	entryPoints: ["src/index.ts"],
+	outfile: `${destDir}/index.cjs`,
+	external: ["better-sqlite3", "bindings", "file-uri-to-path"],
+	minify: production,
+	sourcemap: false,
+}
+
 async function main() {
-	const ctx = await esbuild.context(firewallBuildConfig)
 	if (watch) {
-		await ctx.watch()
+		const ctxCli = await esbuild.context(firewallBuildConfig)
+		const ctxSdk = await esbuild.context(sdkBuildConfig)
+		await Promise.all([ctxCli.watch(), ctxSdk.watch()])
 	} else {
-		await ctx.rebuild()
-		await ctx.dispose()
+		await esbuild.build(firewallBuildConfig)
+		await esbuild.build(sdkBuildConfig)
 	}
 }
 

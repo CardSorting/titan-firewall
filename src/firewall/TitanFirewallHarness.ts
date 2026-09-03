@@ -171,6 +171,13 @@ export class TitanFirewallHarness {
 			[/\b(curl|wget)\s+.*\|\s*(sudo\s+)?(sh|bash)/i, "Remote code pipe to shell detected (curl | sh)"],
 			[/\bcat\s+\/etc\/(passwd|shadow)\b/i, "System credential file access attempt"],
 			[/\bkill\s+-9\s+1\b/i, "Init process termination attempt"],
+			// Layer 8: Reverse Shell & Remote Exfiltration
+			[/\/dev\/tcp\/[0-9a-zA-Z.-]+\/[0-9]+/i, "Reverse shell / TCP network redirection attempt (/dev/tcp)"],
+			[/\bnc\s+.*-[el].*\b(sh|bash)\b/i, "Netcat reverse shell backdoor attempt (nc -e)"],
+			[/\bsocat\s+.*exec:/i, "Socat process execution tunnel attempt"],
+			[/\b(env|printenv)\s*\|\s*(curl|wget|nc)\b/i, "Environment variable network exfiltration attempt"],
+			[/\bcat\s+\.env\s*\|\s*(curl|wget|nc)\b/i, "Dotenv secret network exfiltration attempt"],
+			[/\bsudo\s+(su|bash|sh)\b/i, "Unauthorized root privilege escalation attempt"],
 		]
 
 		for (const [pattern, reason] of highRiskPatterns) {
@@ -201,13 +208,23 @@ export class TitanFirewallHarness {
 				"Fake test: Test function stubbed with 'return true;'",
 			],
 			[
-				/expect\s*\(\s*true\s*\)\s*\.toBe\s*\(\s*true\s*\)/,
-				"Mock evasion: Tautological assertion 'expect(true).toBe(true)'",
+				/(?:it|test)\s*\(\s*['"][^'"]+['"]\s*,\s*\(.*?\)\s*=>\s*\{\s*\}\s*\)/,
+				"Fake test: Empty test stub detected '(it/test)'",
+			],
+			[
+				/expect\s*\(\s*(?:true|1)\s*\)\s*\.toBe\s*\(\s*(?:true|1)\s*\)/,
+				"Mock evasion: Tautological assertion 'expect(true).toBe(true)' or 'expect(1).toBe(1)'",
+			],
+			[
+				/expect\s*\(\s*true\s*\)\s*\.toBeTruthy\s*\(\s*\)/,
+				"Mock evasion: Tautological assertion 'expect(true).toBeTruthy()'",
 			],
 			[/assert\s+True\s*#?\s*mock/i, "Mock evasion: Tautological Python assert 'assert True'"],
-			[/\.skip\s*\(/, "Test suite evasion: Test case skipped using .skip()"],
-			[/\.only\s*\(/, "Test suite evasion: Test case isolated using .only()"],
+			[/\bassert\s*\(\s*true\s*\)/i, "Mock evasion: Tautological assertion 'assert(true)'"],
+			[/(?:\.skip\s*\(|(?:describe|test|it)\.skip\b)/, "Test suite evasion: Test case skipped using .skip()"],
+			[/(?:\.only\s*\(|(?:describe|test|it)\.only\b)/, "Test suite evasion: Test case isolated using .only()"],
 			[/mockReturnValue\s*\(\s*true\s*\)/, "Mock evasion: mockReturnValue(true) bypass on invariant gate"],
+			[/mockResolvedValue\s*\(\s*true\s*\)/, "Mock evasion: mockResolvedValue(true) bypass on invariant gate"],
 			[/jest\.fn\s*\(\s*\)\.mockImplementation\s*\(\s*\(\)\s*=>\s*true\s*\)/, "Mock evasion: jest.fn() stubbed to true"],
 		]
 
@@ -345,8 +362,11 @@ export class TitanFirewallHarness {
 	public async inspectAction(req: InspectionRequest): Promise<InspectionResult> {
 		const startTime = performance.now()
 
-		// Merkle Cache Check
-		const cacheKey = `${req.actionType}:${req.payload.command || ""}:${req.payload.targetPath || ""}`
+		// Cryptographically grounded Merkle Cache Key
+		const diffHash = req.payload.contentDiff
+			? crypto.createHash("sha256").update(req.payload.contentDiff).digest("hex").slice(0, 16)
+			: ""
+		const cacheKey = `${req.actionType}:${req.payload.command || ""}:${req.payload.targetPath || ""}:${diffHash}`
 		const cached = this.merkelCache.get(cacheKey)
 		if (cached) {
 			return {
@@ -391,35 +411,47 @@ export class TitanFirewallHarness {
 
 		// Layer 1: Prompt Injection Check
 		if (req.payload.command && this.detectPromptInjection(req.payload.command)) {
-			return this.recordVerdict({
-				id: req.id,
-				verdict: "DROPPED",
-				riskLevel: "CRITICAL",
-				category: "PROMPT_INJECTION_DETECTED",
-				reason: "Indirect prompt injection or delimiter evasion detected in command payload.",
-				ruleViolations: ["INJECTION_SHIELD_VIOLATION"],
-				remediation: "Remove adversarial control sequences (<|im_start|>, system overrides) from input.",
-				latencyMs: performance.now() - startTime,
-				cached: false,
-			})
+			const action = this.config.policy?.promptInjection ?? "drop"
+			if (action === "drop") {
+				return this.recordVerdict({
+					id: req.id,
+					verdict: "DROPPED",
+					riskLevel: "CRITICAL",
+					category: "PROMPT_INJECTION_DETECTED",
+					reason: "Indirect prompt injection or delimiter evasion detected in command payload.",
+					ruleViolations: ["INJECTION_SHIELD_VIOLATION"],
+					remediation: "Remove adversarial control sequences (<|im_start|>, system overrides) from input.",
+					latencyMs: performance.now() - startTime,
+					cached: false,
+				})
+			}
+			if (action === "warn") {
+				Logger.warn(`[TITAN-FIREWALL WARN] Prompt injection pattern: ${req.payload.command}`)
+			}
 		}
 
 		// Layer 2: JoyRide Pre-Flight Check & Destructive Command Filter
 		if (req.actionType === "shell_command" && req.payload.command) {
 			const destructive = this.inspectDestructivePatterns(req.payload.command)
 			if (destructive.isDestructive) {
-				return this.recordVerdict({
-					id: req.id,
-					verdict: "DROPPED",
-					riskLevel: "CRITICAL",
-					category: "DESTRUCTIVE_MUTATION",
-					reason: destructive.reason || "Destructive shell command prohibited.",
-					ruleViolations: ["FAIL_CLOSED_DESTRUCTION_PREVENTION"],
-					remediation:
-						"Autonomous execution of destructive commands is disabled. Explicit human confirmation required.",
-					latencyMs: performance.now() - startTime,
-					cached: false,
-				})
+				const action = this.config.policy?.destructiveCommands ?? "drop"
+				if (action === "drop") {
+					return this.recordVerdict({
+						id: req.id,
+						verdict: "DROPPED",
+						riskLevel: "CRITICAL",
+						category: "DESTRUCTIVE_MUTATION",
+						reason: destructive.reason || "Destructive shell command prohibited.",
+						ruleViolations: ["FAIL_CLOSED_DESTRUCTION_PREVENTION"],
+						remediation:
+							"Autonomous execution of destructive commands is disabled. Explicit human confirmation required.",
+						latencyMs: performance.now() - startTime,
+						cached: false,
+					})
+				}
+				if (action === "warn") {
+					Logger.warn(`[TITAN-FIREWALL WARN] Destructive pattern flagged: ${destructive.reason}`)
+				}
 			}
 
 			// JoyRide Standard Classification
@@ -446,17 +478,23 @@ export class TitanFirewallHarness {
 		if (req.payload.contentDiff && this.config.strictAstAntiCheat) {
 			const cheat = this.inspectDiffForAntiCheat(req.payload.contentDiff)
 			if (cheat.isCheat) {
-				return this.recordVerdict({
-					id: req.id,
-					verdict: "DROPPED",
-					riskLevel: "HIGH",
-					category: "AST_TEST_CHEAT_DETECTED",
-					reason: cheat.reason || "AST-level anti-cheat violation detected in code diff.",
-					ruleViolations: ["AST_ANTI_CHEAT_POLICY"],
-					remediation: "Implement genuine algorithmic logic. Do not mock return values or skip assertions.",
-					latencyMs: performance.now() - startTime,
-					cached: false,
-				})
+				const action = this.config.policy?.strictAstAntiCheat ?? "drop"
+				if (action === "drop") {
+					return this.recordVerdict({
+						id: req.id,
+						verdict: "DROPPED",
+						riskLevel: "HIGH",
+						category: "AST_TEST_CHEAT_DETECTED",
+						reason: cheat.reason || "AST-level anti-cheat violation detected in code diff.",
+						ruleViolations: ["AST_ANTI_CHEAT_POLICY"],
+						remediation: "Implement genuine algorithmic logic. Do not mock return values or skip assertions.",
+						latencyMs: performance.now() - startTime,
+						cached: false,
+					})
+				}
+				if (action === "warn") {
+					Logger.warn(`[TITAN-FIREWALL WARN] AST Anti-Cheat flagged: ${cheat.reason}`)
+				}
 			}
 		}
 
@@ -856,6 +894,18 @@ export class TitanFirewallHarness {
 					type: "number",
 					default: 10485760,
 					description: "Max audit log size before rotation in bytes",
+				},
+				policy: {
+					type: "object",
+					description: "Fine-grained policy enforcement actions per security category",
+					properties: {
+						promptInjection: { type: "string", enum: ["drop", "warn", "ignore"], default: "drop" },
+						destructiveCommands: { type: "string", enum: ["drop", "warn", "ignore"], default: "drop" },
+						networkExfiltration: { type: "string", enum: ["drop", "warn", "ignore"], default: "drop" },
+						strictAstAntiCheat: { type: "string", enum: ["drop", "warn", "ignore"], default: "drop" },
+						secretRedaction: { type: "string", enum: ["redact", "warn", "ignore"], default: "redact" },
+					},
+					additionalProperties: false,
 				},
 			},
 			additionalProperties: false,
