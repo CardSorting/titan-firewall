@@ -314,7 +314,12 @@ export async function createTestServer(controller: Controller): Promise<http.Ser
 						}
 
 						// Get file changes
-						let fileChanges: unknown = null
+						let fileChanges: { created: string[]; modified: string[]; deleted: string[]; diff: string } = {
+							created: [],
+							modified: [],
+							deleted: [],
+							diff: "",
+						}
 						try {
 							// Get the workspace path using our helper function
 							const workspacePath = await getCwd()

@@ -63,36 +63,36 @@ function getVsCode(): VsCodeTerminalConfigHost | null {
 	}
 }
 
-function getWindowsTerminalConfig() {
+function getWindowsTerminalConfig(): { defaultProfileName: string | null; profiles: WindowsTerminalProfiles } {
 	try {
 		const vscode = getVsCode()
 		const config = vscode?.workspace?.getConfiguration?.("terminal.integrated")
-		const defaultProfileName = config?.get?.("defaultProfile.windows")
-		const profiles = config?.get?.("profiles.windows") || {}
+		const defaultProfileName = config?.get?.<string>("defaultProfile.windows") ?? null
+		const profiles = (config?.get?.<WindowsTerminalProfiles>("profiles.windows") as WindowsTerminalProfiles) || {}
 		return { defaultProfileName, profiles }
 	} catch {
 		return { defaultProfileName: null, profiles: {} as WindowsTerminalProfiles }
 	}
 }
 
-function getMacTerminalConfig() {
+function getMacTerminalConfig(): { defaultProfileName: string | null; profiles: MacTerminalProfiles } {
 	try {
 		const vscode = getVsCode()
 		const config = vscode?.workspace?.getConfiguration?.("terminal.integrated")
-		const defaultProfileName = config?.get?.("defaultProfile.osx")
-		const profiles = config?.get?.("profiles.osx") || {}
+		const defaultProfileName = config?.get?.<string>("defaultProfile.osx") ?? null
+		const profiles = (config?.get?.<MacTerminalProfiles>("profiles.osx") as MacTerminalProfiles) || {}
 		return { defaultProfileName, profiles }
 	} catch {
 		return { defaultProfileName: null, profiles: {} as MacTerminalProfiles }
 	}
 }
 
-function getLinuxTerminalConfig() {
+function getLinuxTerminalConfig(): { defaultProfileName: string | null; profiles: LinuxTerminalProfiles } {
 	try {
 		const vscode = getVsCode()
 		const config = vscode?.workspace?.getConfiguration?.("terminal.integrated")
-		const defaultProfileName = config?.get?.("defaultProfile.linux")
-		const profiles = config?.get?.("profiles.linux") || {}
+		const defaultProfileName = config?.get?.<string>("defaultProfile.linux") ?? null
+		const profiles = (config?.get?.<LinuxTerminalProfiles>("profiles.linux") as LinuxTerminalProfiles) || {}
 		return { defaultProfileName, profiles }
 	} catch {
 		return { defaultProfileName: null, profiles: {} as LinuxTerminalProfiles }
