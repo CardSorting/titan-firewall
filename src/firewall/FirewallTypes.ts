@@ -74,6 +74,7 @@ export interface FirewallConfig {
 	allowedCommands?: string[]
 	blockedCommands?: string[]
 	blockedPatterns?: string[]
+	maxLogSizeBytes?: number
 }
 
 export interface SecretFinding {
@@ -126,4 +127,5 @@ export interface ExecutionOptions {
 	redactSecrets?: boolean
 	signal?: AbortSignal
 	cwd?: string
+	dryRun?: boolean
 }

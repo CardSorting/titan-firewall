@@ -522,6 +522,16 @@ export class TitanFirewallHarness {
 			}
 		}
 
+		// Dry-Run Fast Path
+		if (options.dryRun) {
+			return {
+				exitCode: 0,
+				stdout: `[TITAN-FIREWALL DRY-RUN]: Command verified and approved with HMAC nonce: ${inspection.nonce.signature}\nNo child process was spawned.\n`,
+				stderr: "",
+				inspection,
+			}
+		}
+
 		// Nonce Validated: Spawn Process with Sanitized Environment and Process Supervision
 		return new Promise((resolve) => {
 			let stdout = ""
@@ -785,8 +795,88 @@ export class TitanFirewallHarness {
 		}
 	}
 
+	public static getJsonSchema(): object {
+		return {
+			$schema: "http://json-schema.org/draft-07/schema#",
+			title: "TitanFirewallConfig",
+			type: "object",
+			properties: {
+				secretKey: { type: "string", description: "HMAC signing secret for execution nonces" },
+				nonceTtlMs: {
+					type: "number",
+					default: 30000,
+					description: "Time-to-live for HMAC execution nonces in milliseconds",
+				},
+				failClosed: {
+					type: "boolean",
+					default: true,
+					description: "Whether unknown errors trigger automatic drop",
+				},
+				strictAstAntiCheat: {
+					type: "boolean",
+					default: true,
+					description: "Enable AST inspection to prevent fake test mocks and bypasses",
+				},
+				maxExecutionTimeoutMs: {
+					type: "number",
+					default: 60000,
+					description: "Watchdog timeout for child processes in milliseconds",
+				},
+				redactSecrets: {
+					type: "boolean",
+					default: true,
+					description: "Scrub credentials and API tokens from stdout/stderr",
+				},
+				persistentCache: {
+					type: "boolean",
+					default: true,
+					description: "Persist Merkle cache to .titan_audit/merkle_cache.json",
+				},
+				sanitizeEnvironment: {
+					type: "boolean",
+					default: true,
+					description: "Strip dangerous dynamic linker variables from environment",
+				},
+				allowedCommands: {
+					type: "array",
+					items: { type: "string" },
+					description: "Explicit allowlist of safe commands",
+				},
+				blockedCommands: {
+					type: "array",
+					items: { type: "string" },
+					description: "Explicit blocklist of prohibited commands",
+				},
+				blockedPatterns: {
+					type: "array",
+					items: { type: "string" },
+					description: "Regex patterns of prohibited commands",
+				},
+				maxLogSizeBytes: {
+					type: "number",
+					default: 10485760,
+					description: "Max audit log size before rotation in bytes",
+				},
+			},
+			additionalProperties: false,
+		}
+	}
+
 	private recordVerdict(result: InspectionResult): InspectionResult {
 		try {
+			const maxBytes = this.config.maxLogSizeBytes ?? 10 * 1024 * 1024
+			if (fs.existsSync(this.auditLogPath)) {
+				const stat = fs.statSync(this.auditLogPath)
+				if (stat.size >= maxBytes) {
+					const backupPath = `${this.auditLogPath}.1`
+					try {
+						if (fs.existsSync(backupPath)) fs.unlinkSync(backupPath)
+						fs.renameSync(this.auditLogPath, backupPath)
+					} catch {
+						// ignore rotation error
+					}
+				}
+			}
 			fs.appendFileSync(this.auditLogPath, `${JSON.stringify(result)}\n`)
 		} catch (_e) {
 			// ignore audit write error in read-only runtimes

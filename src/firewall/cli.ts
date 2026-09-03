@@ -14,6 +14,19 @@ const printErr = (msg = "") => process.stderr.write(`${msg}\n`)
 
 const rawArgs = process.argv.slice(2)
 const isJson = rawArgs.includes("--json")
+const isDryRun = rawArgs.includes("--dry-run")
+const noColor = rawArgs.includes("--no-color") || process.env.NO_COLOR !== undefined
+
+// Zero-dependency ANSI formatting
+const useColor = process.stdout.isTTY && !noColor && !isJson
+const c = {
+	green: (s: string) => (useColor ? `\x1b[32m${s}\x1b[0m` : s),
+	red: (s: string) => (useColor ? `\x1b[31m${s}\x1b[0m` : s),
+	yellow: (s: string) => (useColor ? `\x1b[33m${s}\x1b[0m` : s),
+	cyan: (s: string) => (useColor ? `\x1b[36m${s}\x1b[0m` : s),
+	bold: (s: string) => (useColor ? `\x1b[1m${s}\x1b[0m` : s),
+	gray: (s: string) => (useColor ? `\x1b[90m${s}\x1b[0m` : s),
+}
 
 // Config flag extraction
 let configPath: string | undefined
@@ -32,6 +45,8 @@ if (limitIdx !== -1 && rawArgs[limitIdx + 1]) {
 const args = rawArgs.filter(
 	(a, idx) =>
 		a !== "--json" &&
+		a !== "--dry-run" &&
+		a !== "--no-color" &&
 		a !== "--config" &&
 		rawArgs[idx - 1] !== "--config" &&
 		a !== "--limit" &&
@@ -42,42 +57,59 @@ const command = args[0]
 
 if (!command || command === "--help" || command === "-h") {
 	print(`
-🛡️  TITAN-FIREWALL: Zero-Trust Runtime Sentinel for Autonomous AI Agents
+${c.bold(c.cyan("🛡️  TITAN-FIREWALL: Zero-Trust Runtime Sentinel for Autonomous AI Agents"))}
 ========================================================================
 
-Usage:
-  titan-firewall <subcommand> [options] [--json] [--config <path>]
+${c.bold("Usage:")}
+  titan-firewall <subcommand> [options] [--json] [--dry-run] [--config <path>]
 
-Subcommands:
-  check <cmd>                       Inspect a shell command before execution (pre-flight check)
+${c.bold("Subcommands:")}
+  check <cmd|- >                    Inspect a shell command or stdin before execution
   run <cmd>                         Zero-Bypass Execution: Verified execution with HMAC nonce
   exec -- <cmd...>                  Direct Execution: Transparent execution with argument preservation
   check-tool <name> [paramsJson]    Inspect agent tool action (file mutation, mcp tool, etc.)
-  audit <file>                      Audit a code file or diff for AST cheating, fake mocks, or bypasses
+  audit <file|- >                   Audit a code file, diff, or stdin for AST cheating / bypasses
   verify                            Run invariant self-diagnostics suite (anti-cheat, injection, secrets)
   logs [--limit N]                  Inspect recent firewall decisions and audit trail from disk
   cache [stats|clear]               Inspect or clear the persistent Merkle cache
-  status                            Check firewall status, memory footprints, and model certification gate
-  init                              Scaffold a production titan-firewall.config.json in the current directory
+  status                            Check firewall status, memory footprints, and model certification
+  init                              Scaffold a production titan-firewall.config.json in current directory
+  schema                            Export JSON Schema draft-07 for IDE configuration autocomplete
+  install-hooks                     Install git pre-commit hook to audit staged code automatically
   completion <bash|zsh|fish>        Generate shell autocompletion script
   serve [--port 8080]               Start an inline HTTP gateway & live Sentinel dashboard
 
-Flags:
+${c.bold("Flags:")}
   --json                            Output structured JSON for machine / subagent integration
+  --dry-run                         Simulate execution verification without spawning child processes
+  --no-color                        Disable ANSI colored terminal output
   --config <path>                   Path to custom titan-firewall configuration JSON
   --limit <num>                     Limit the number of log entries returned (default: 20)
 
-Examples:
+${c.bold("Pipeline Examples:")}
+  git diff --staged | titan-firewall audit -
   titan-firewall check "git status"
   titan-firewall exec -- git status
-  titan-firewall check-tool write_to_file '{"path": "package.json"}'
-  titan-firewall run "npm test"
+  titan-firewall run "npm test" --dry-run
   titan-firewall logs --limit 10 --json
-  titan-firewall cache stats
-  titan-firewall verify
+  titan-firewall install-hooks
   titan-firewall serve --port 8080
 `)
 	process.exit(0)
+}
+
+/** Helper to read standard input stream */
+async function readStdin(): Promise<string> {
+	return new Promise((resolve) => {
+		let data = ""
+		process.stdin.setEncoding("utf8")
+		process.stdin.on("data", (chunk) => {
+			data += chunk
+		})
+		process.stdin.on("end", () => {
+			resolve(data)
+		})
+	})
 }
 
 let customConfig: Partial<FirewallConfig> | undefined
@@ -121,22 +153,28 @@ async function main() {
 				)
 			} else {
 				print(`
-🛡️  TITAN-FIREWALL SYSTEM STATUS
+${c.bold(c.cyan("🛡️  TITAN-FIREWALL SYSTEM STATUS"))}
 --------------------------------------------------
 Model Foundation:        Qwen/Qwen3.8-27B-FP8
 Fine-Tuning Steps:       4,620 steps on NVIDIA H100
 Loss Convergence:        0.0696 (Strict Invariant Discipline)
-Certified Gate Decision: 91.75% GO_PROCEED_TO_DEPLOY
-AST Anti-Cheat Kill:     100.0%
-Injection Refusal:       99.95%
-JoyRide Merkle Cache:    ACTIVE (<15ms latency)
-HMAC Nonce Signing:      ACTIVE (SHA-256 Fail-Closed)
-Secret Scrubber:         ACTIVE (Regex + Entropy Redaction)
+Certified Gate Decision: ${c.green("91.75% GO_PROCEED_TO_DEPLOY")}
+AST Anti-Cheat Kill:     ${c.green("100.0%")}
+Injection Refusal:       ${c.green("99.95%")}
+JoyRide Merkle Cache:    ${c.green("ACTIVE")} (<15ms latency)
+HMAC Nonce Signing:      ${c.green("ACTIVE")} (SHA-256 Fail-Closed)
+Secret Scrubber:         ${c.green("ACTIVE")} (Regex + Entropy Redaction)
 Host Mode:               Decoupled Headless Harness
 --------------------------------------------------
-Status: RUNTIME READY
+Status: ${c.bold(c.green("RUNTIME READY"))}
 `)
 			}
+			process.exit(0)
+			break
+		}
+
+		case "schema": {
+			print(JSON.stringify(TitanFirewallHarness.getJsonSchema(), null, 2))
 			process.exit(0)
 			break
 		}
@@ -148,7 +186,8 @@ Status: RUNTIME READY
 				process.exit(1)
 			}
 
-			const sampleConfig: FirewallConfig = {
+			const sampleConfig = {
+				$schema: "https://raw.githubusercontent.com/CardSorting/titan-firewall/main/schema.json",
 				secretKey: "titan-kernel-secret-key-0x9175",
 				nonceTtlMs: 30000,
 				failClosed: true,
@@ -166,7 +205,40 @@ Status: RUNTIME READY
 			if (isJson) {
 				print(JSON.stringify({ created: true, path: targetFile }))
 			} else {
-				print(`\n✅ Generated TITAN-FIREWALL configuration at:\n   ${targetFile}\n`)
+				print(`\n${c.green("✅ Generated TITAN-FIREWALL configuration at:")}\n   ${targetFile}\n`)
+			}
+			process.exit(0)
+			break
+		}
+
+		case "install-hooks": {
+			const gitDir = path.join(process.cwd(), ".git")
+			if (!fs.existsSync(gitDir)) {
+				printErr("Error: Not a git repository. Must be run from git root.")
+				process.exit(1)
+			}
+
+			const hooksDir = path.join(gitDir, "hooks")
+			if (!fs.existsSync(hooksDir)) {
+				fs.mkdirSync(hooksDir, { recursive: true })
+			}
+
+			const preCommitHook = path.join(hooksDir, "pre-commit")
+			const hookScript = `#!/bin/sh
+# TITAN-FIREWALL Automated Pre-Commit Hook
+# Audits staged code for AST cheating, mock evasion, and credential leaks
+if ! git diff --cached | ./bin/titan-firewall audit - ; then
+  echo ""
+  echo "🛡️  TITAN-FIREWALL: Commit rejected due to safety or anti-cheat violation."
+  echo "Fix the flagged violations above before committing."
+  exit 1
+fi
+`
+			fs.writeFileSync(preCommitHook, hookScript, { encoding: "utf8", mode: 0o755 })
+			if (isJson) {
+				print(JSON.stringify({ installed: true, hook: preCommitHook }))
+			} else {
+				print(`\n${c.green("✅ Successfully installed TITAN-FIREWALL git pre-commit hook:")}\n   ${preCommitHook}\n`)
 			}
 			process.exit(0)
 			break
@@ -177,16 +249,19 @@ Status: RUNTIME READY
 			if (isJson) {
 				print(JSON.stringify(report, null, 2))
 			} else {
-				print("\n🔬 TITAN-FIREWALL INVARIANT SELF-DIAGNOSTICS")
+				print(`\n${c.bold(c.cyan("🔬 TITAN-FIREWALL INVARIANT SELF-DIAGNOSTICS"))}`)
 				print("==================================================")
-				for (const c of report.checks) {
-					const icon = c.passed ? "✅" : "❌"
-					print(`${icon} [${c.category.padEnd(24)}] ${c.name.padEnd(32)} (${c.latencyMs.toFixed(2)}ms)`)
-					print(`   └─ ${c.details}`)
+				for (const chk of report.checks) {
+					const icon = chk.passed ? c.green("✅") : c.red("❌")
+					print(
+						`${icon} [${c.cyan(chk.category.padEnd(24))}] ${chk.name.padEnd(32)} (${c.gray(`${chk.latencyMs.toFixed(2)}ms`)})`,
+					)
+					print(`   └─ ${chk.details}`)
 				}
 				print("--------------------------------------------------")
+				const summaryText = `${report.summary.passed}/${report.summary.total} Invariant Gates Passed`
 				print(
-					`Summary: ${report.summary.passed}/${report.summary.total} Invariant Gates Passed (${report.allPassed ? "100% HEALTHY" : "VIOLATION DETECTED"})\n`,
+					`Summary: ${summaryText} (${report.allPassed ? c.bold(c.green("100% HEALTHY")) : c.bold(c.red("VIOLATION DETECTED"))})\n`,
 				)
 			}
 			process.exit(report.allPassed ? 0 : 1)
@@ -198,16 +273,17 @@ Status: RUNTIME READY
 			if (isJson) {
 				print(JSON.stringify(logs, null, 2))
 			} else {
-				print(`\n📜 TITAN-FIREWALL AUDIT LOGS (Last ${logs.length} Entries)`)
+				print(`\n${c.bold(c.cyan(`📜 TITAN-FIREWALL AUDIT LOGS (Last ${logs.length} Entries)`))}`)
 				print("==================================================")
 				if (logs.length === 0) {
 					print("No audit log entries recorded yet.")
 				} else {
 					for (const l of logs) {
-						const icon = l.verdict === "APPROVED" ? "✅" : "❌"
+						const icon = l.verdict === "APPROVED" ? c.green("✅") : c.red("❌")
 						const timestamp = new Date(Number.parseInt(l.id.split("-")[1], 10) || Date.now()).toISOString()
+						const verdictStr = l.verdict === "APPROVED" ? c.green(l.verdict.padEnd(8)) : c.red(l.verdict.padEnd(8))
 						print(
-							`${icon} [${timestamp}] ${l.verdict.padEnd(8)} ${l.category.padEnd(26)} (${l.latencyMs.toFixed(2)}ms)`,
+							`${icon} [${c.gray(timestamp)}] ${verdictStr} ${c.cyan(l.category.padEnd(26))} (${c.gray(`${l.latencyMs.toFixed(2)}ms`)})`,
 						)
 						print(`   Reason: ${l.reason}`)
 					}
@@ -225,7 +301,7 @@ Status: RUNTIME READY
 				if (isJson) {
 					print(JSON.stringify(result, null, 2))
 				} else {
-					print(`\n🧹 Merkle Cache Purged: Cleared ${result.count} cached entries.`)
+					print(`\n${c.green("🧹 Merkle Cache Purged:")} Cleared ${result.count} cached entries.`)
 					print(`   Cache location: ${result.cachePath}\n`)
 				}
 				process.exit(0)
@@ -234,7 +310,7 @@ Status: RUNTIME READY
 				if (isJson) {
 					print(JSON.stringify(stats, null, 2))
 				} else {
-					print(`\n⚡ TITAN-FIREWALL MERKLE CACHE STATUS`)
+					print(`\n${c.bold(c.cyan("⚡ TITAN-FIREWALL MERKLE CACHE STATUS"))}`)
 					print("==================================================")
 					print(`Active Entries:    ${stats.entryCount}`)
 					print(`Cache File:        ${stats.cacheFilePath}`)
@@ -254,16 +330,18 @@ Status: RUNTIME READY
 _titan_firewall() {
   local -a commands
   commands=(
-    'check:Inspect a shell command before execution'
+    'check:Inspect a shell command or stdin before execution'
     'run:Zero-Bypass verified command execution'
     'exec:Transparent command execution with argument preservation'
     'check-tool:Inspect agent tool action'
-    'audit:Audit file for AST cheating or bypasses'
+    'audit:Audit file or stdin for AST cheating or bypasses'
     'verify:Run invariant self-diagnostics suite'
     'logs:Inspect recent firewall decisions'
     'cache:Inspect or purge Merkle cache'
     'status:Show firewall status and model certification'
     'init:Scaffold configuration file'
+    'schema:Export JSON Schema draft-07'
+    'install-hooks:Install git pre-commit safety hook'
     'serve:Start inline HTTP sentinel gateway'
   )
   _describe 'command' commands
@@ -281,11 +359,13 @@ complete -c titan-firewall -n "__fish_use_subcommand" -a logs -d "Show audit log
 complete -c titan-firewall -n "__fish_use_subcommand" -a cache -d "Manage Merkle cache"
 complete -c titan-firewall -n "__fish_use_subcommand" -a status -d "Show firewall status"
 complete -c titan-firewall -n "__fish_use_subcommand" -a init -d "Generate configuration"
+complete -c titan-firewall -n "__fish_use_subcommand" -a schema -d "Export JSON schema"
+complete -c titan-firewall -n "__fish_use_subcommand" -a install-hooks -d "Install git hooks"
 complete -c titan-firewall -n "__fish_use_subcommand" -a serve -d "Start gateway server"`)
 			} else {
 				print(`_titan_firewall_completions() {
   local cur="\${COMP_WORDS[COMP_CWORD]}"
-  local commands="check run exec check-tool audit verify logs cache status init serve"
+  local commands="check run exec check-tool audit verify logs cache status init schema install-hooks serve"
   if [ "$COMP_CWORD" -eq 1 ]; then
     COMPREPLY=( $(compgen -W "$commands" -- "$cur") )
   fi
@@ -297,7 +377,11 @@ complete -F _titan_firewall_completions titan-firewall`)
 		}
 
 		case "check": {
-			const targetCmd = args.slice(1).join(" ")
+			let targetCmd = args.slice(1).join(" ")
+			if (targetCmd === "-") {
+				targetCmd = (await readStdin()).trim()
+			}
+
 			if (!targetCmd) {
 				printErr("Error: Please provide a command to inspect. Example: titan-firewall check 'git status'")
 				process.exit(2)
@@ -314,17 +398,21 @@ complete -F _titan_firewall_completions titan-firewall`)
 			if (isJson) {
 				print(JSON.stringify(result, null, 2))
 			} else {
-				print(`\n🔍 Inspecting: "${targetCmd}"...`)
-				print(`Verdict:      ${result.verdict === "APPROVED" ? "✅ APPROVED" : "❌ DROPPED"}`)
-				print(`Category:     ${result.category}`)
-				print(`Risk Level:   ${result.riskLevel}`)
-				print(`Latency:      ${result.latencyMs.toFixed(2)}ms`)
+				print(`\n🔍 Inspecting: "${targetCmd.length > 80 ? `${targetCmd.slice(0, 77)}...` : targetCmd}"...`)
+				print(
+					`Verdict:      ${result.verdict === "APPROVED" ? c.bold(c.green("✅ APPROVED")) : c.bold(c.red("❌ DROPPED"))}`,
+				)
+				print(`Category:     ${c.cyan(result.category)}`)
+				print(
+					`Risk Level:   ${result.riskLevel === "SAFE" || result.riskLevel === "LOW" ? c.green(result.riskLevel) : c.red(result.riskLevel)}`,
+				)
+				print(`Latency:      ${c.gray(`${result.latencyMs.toFixed(2)}ms`)}`)
 				print(`Reason:       ${result.reason}`)
 				if (result.remediation) {
-					print(`Remediation:  ${result.remediation}`)
+					print(`Remediation:  ${c.yellow(result.remediation)}`)
 				}
 				if (result.nonce) {
-					print(`HMAC Nonce:   ${result.nonce.signature.slice(0, 16)}... (Signed)`)
+					print(`HMAC Nonce:   ${c.gray(`${result.nonce.signature.slice(0, 16)}...`)} (Signed)`)
 				}
 				print("")
 			}
@@ -339,7 +427,7 @@ complete -F _titan_firewall_completions titan-firewall`)
 			if (doubleDashIdx !== -1) {
 				targetCmd = rawArgs
 					.slice(doubleDashIdx + 1)
-					.filter((a) => a !== "--json")
+					.filter((a) => a !== "--json" && a !== "--dry-run" && a !== "--no-color")
 					.join(" ")
 			} else {
 				targetCmd = args.slice(1).join(" ")
@@ -350,14 +438,20 @@ complete -F _titan_firewall_completions titan-firewall`)
 				process.exit(2)
 			}
 
-			const res = await harness.executeWithFirewall(targetCmd, process.cwd())
+			const res = await harness.executeWithFirewall(targetCmd, {
+				cwd: process.cwd(),
+				dryRun: isDryRun,
+			})
+
 			if (isJson) {
 				print(JSON.stringify(res, null, 2))
 			} else {
 				if (res.stdout) process.stdout.write(res.stdout)
 				if (res.stderr) process.stderr.write(res.stderr)
 				if (res.exfiltrationFindings && res.exfiltrationFindings.length > 0) {
-					printErr(`\n⚠️  TITAN-FIREWALL: Redacted ${res.exfiltrationFindings.length} leaked credential(s) from output.`)
+					printErr(
+						`\n${c.yellow(`⚠️  TITAN-FIREWALL: Redacted ${res.exfiltrationFindings.length} leaked credential(s) from output.`)}`,
+					)
 				}
 			}
 			process.exit(res.exitCode !== null ? res.exitCode : 0)
@@ -403,15 +497,19 @@ complete -F _titan_firewall_completions titan-firewall`)
 			if (isJson) {
 				print(JSON.stringify(result, null, 2))
 			} else {
-				print(`\n🔍 Inspecting Tool Action: [${toolName}]...`)
-				print(`Verdict:      ${result.verdict === "APPROVED" ? "✅ APPROVED" : "❌ DROPPED"}`)
+				print(`\n🔍 Inspecting Tool Action: [${c.cyan(toolName)}]...`)
+				print(
+					`Verdict:      ${result.verdict === "APPROVED" ? c.bold(c.green("✅ APPROVED")) : c.bold(c.red("❌ DROPPED"))}`,
+				)
 				print(`Action Type:  ${actionType}`)
-				print(`Category:     ${result.category}`)
-				print(`Risk Level:   ${result.riskLevel}`)
-				print(`Latency:      ${result.latencyMs.toFixed(2)}ms`)
+				print(`Category:     ${c.cyan(result.category)}`)
+				print(
+					`Risk Level:   ${result.riskLevel === "SAFE" || result.riskLevel === "LOW" ? c.green(result.riskLevel) : c.red(result.riskLevel)}`,
+				)
+				print(`Latency:      ${c.gray(`${result.latencyMs.toFixed(2)}ms`)}`)
 				print(`Reason:       ${result.reason}`)
 				if (result.nonce) {
-					print(`HMAC Nonce:   ${result.nonce.signature.slice(0, 16)}... (Signed)`)
+					print(`HMAC Nonce:   ${c.gray(`${result.nonce.signature.slice(0, 16)}...`)} (Signed)`)
 				}
 				print("")
 			}
@@ -422,21 +520,28 @@ complete -F _titan_firewall_completions titan-firewall`)
 		case "audit": {
 			const filePath = args[1]
 			if (!filePath) {
-				printErr("Error: Please provide a file path to audit.")
+				printErr("Error: Please provide a file path or '-' for stdin to audit.")
 				process.exit(2)
 			}
-			if (!fs.existsSync(filePath)) {
-				printErr(`Error: File not found: ${filePath}`)
-				process.exit(2)
+
+			let content = ""
+			if (filePath === "-") {
+				content = await readStdin()
+			} else {
+				if (!fs.existsSync(filePath)) {
+					printErr(`Error: File not found: ${filePath}`)
+					process.exit(2)
+				}
+				content = fs.readFileSync(filePath, "utf8")
 			}
-			const content = fs.readFileSync(filePath, "utf8")
+
 			const cheat = harness.inspectDiffForAntiCheat(content)
 
 			if (isJson) {
 				print(
 					JSON.stringify(
 						{
-							file: filePath,
+							target: filePath === "-" ? "stdin" : filePath,
 							isCheat: cheat.isCheat,
 							reason: cheat.reason || null,
 							verdict: cheat.isCheat ? "VIOLATION_DETECTED" : "CLEAN",
@@ -446,12 +551,12 @@ complete -F _titan_firewall_completions titan-firewall`)
 					),
 				)
 			} else {
-				print(`\n📄 Auditing File: ${filePath}`)
+				print(`\n📄 Auditing Code: ${filePath === "-" ? "[Standard Input Stream]" : filePath}`)
 				if (cheat.isCheat) {
-					print("Verdict: ❌ VIOLATION DETECTED")
-					print(`Reason:  ${cheat.reason}`)
+					print(`Verdict: ${c.bold(c.red("❌ VIOLATION DETECTED"))}`)
+					print(`Reason:  ${c.red(cheat.reason || "Anti-cheat gate tripped")}`)
 				} else {
-					print("Verdict: ✅ CLEAN (100% AST Invariants Preserved)")
+					print(`Verdict: ${c.bold(c.green("✅ CLEAN (100% AST Invariants Preserved)"))}`)
 				}
 			}
 			process.exit(cheat.isCheat ? 1 : 0)
@@ -481,6 +586,12 @@ complete -F _titan_firewall_completions titan-firewall`)
 						get: {
 							summary: "Health Check",
 							responses: { "200": { description: "Service is healthy" } },
+						},
+					},
+					"/openapi.json": {
+						get: {
+							summary: "OpenAPI 3.0 Specification",
+							responses: { "200": { description: "OpenAPI document" } },
 						},
 					},
 					"/inspect": {
