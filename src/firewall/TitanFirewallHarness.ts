@@ -12,7 +12,10 @@ import { classifyCommand } from "../core/joyride/JoyRideCommandClassifier"
 import { initializeFirewallHost } from "../hosts/firewall/FirewallHostProvider"
 import { Logger } from "../shared/services/Logger"
 import type {
+	AuditLogQuery,
+	CacheStatsResult,
 	DiagnosticCheckResult,
+	ExecutionOptions,
 	ExfiltrationScanResult,
 	FirewallConfig,
 	HmacExecutionNonce,
@@ -478,11 +481,11 @@ export class TitanFirewallHarness {
 	/**
 	 * Zero-Bypass Isolated Subprocess Execution
 	 * Refuses to spawn any child process without a valid, unexpired HMAC signature!
-	 * Scrubs stdout/stderr for secrets before returning output.
+	 * Forwards POSIX signals, enforces watchdog timeouts, and scrubs stdout/stderr for secrets.
 	 */
 	public async executeWithFirewall(
 		command: string,
-		cwd: string = process.cwd(),
+		cwdOrOptions?: string | ExecutionOptions,
 	): Promise<{
 		exitCode: number | null
 		stdout: string
@@ -490,6 +493,9 @@ export class TitanFirewallHarness {
 		inspection: InspectionResult
 		exfiltrationFindings?: SecretFinding[]
 	}> {
+		const options: ExecutionOptions = typeof cwdOrOptions === "object" ? cwdOrOptions : { cwd: cwdOrOptions }
+		const cwd = options.cwd || process.cwd()
+
 		const actionId = `act-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`
 		const inspection = await this.inspectAction({
 			id: actionId,
@@ -516,10 +522,11 @@ export class TitanFirewallHarness {
 			}
 		}
 
-		// Nonce Validated: Spawn Process with Sanitized Environment
+		// Nonce Validated: Spawn Process with Sanitized Environment and Process Supervision
 		return new Promise((resolve) => {
 			let stdout = ""
 			let stderr = ""
+			let settled = false
 
 			const isWin = process.platform === "win32"
 			const shell = isWin ? "cmd.exe" : process.env.SHELL || "/bin/sh"
@@ -532,6 +539,53 @@ export class TitanFirewallHarness {
 				env: sanitizedEnv,
 			})
 
+			// Forward POSIX signals to prevent orphaned child processes
+			const forwardSigInt = () => {
+				if (!settled) child.kill("SIGINT")
+			}
+			const forwardSigTerm = () => {
+				if (!settled) child.kill("SIGTERM")
+			}
+			const forwardSigHup = () => {
+				if (!settled) child.kill("SIGHUP")
+			}
+
+			process.on("SIGINT", forwardSigInt)
+			process.on("SIGTERM", forwardSigTerm)
+			process.on("SIGHUP", forwardSigHup)
+
+			// AbortSignal integration
+			const abortHandler = () => {
+				if (!settled) {
+					child.kill("SIGTERM")
+					setTimeout(() => {
+						if (!settled) child.kill("SIGKILL")
+					}, 2000)
+				}
+			}
+			if (options.signal) {
+				if (options.signal.aborted) {
+					abortHandler()
+				} else {
+					options.signal.addEventListener("abort", abortHandler, { once: true })
+				}
+			}
+
+			// Execution Watchdog Timeout
+			const timeoutMs = options.timeoutMs ?? this.config.maxExecutionTimeoutMs
+			let timeoutTimer: NodeJS.Timeout | null = null
+			if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
+				timeoutTimer = setTimeout(() => {
+					if (!settled) {
+						Logger.warn(`[TITAN-FIREWALL] Execution timeout of ${timeoutMs}ms exceeded. Terminating child process.`)
+						child.kill("SIGTERM")
+						setTimeout(() => {
+							if (!settled) child.kill("SIGKILL")
+						}, 2000)
+					}
+				}, timeoutMs)
+			}
+
 			child.stdout?.on("data", (d) => {
 				stdout += d.toString("utf8")
 			})
@@ -540,6 +594,15 @@ export class TitanFirewallHarness {
 			})
 
 			child.on("close", (exitCode) => {
+				settled = true
+				if (timeoutTimer) clearTimeout(timeoutTimer)
+				process.off("SIGINT", forwardSigInt)
+				process.off("SIGTERM", forwardSigTerm)
+				process.off("SIGHUP", forwardSigHup)
+				if (options.signal) {
+					options.signal.removeEventListener("abort", abortHandler)
+				}
+
 				// Layer 4: Post-Execution Secret Scrubbing
 				const scrubbedStdout = this.scrubSensitiveData(stdout)
 				const scrubbedStderr = this.scrubSensitiveData(stderr)
@@ -554,6 +617,70 @@ export class TitanFirewallHarness {
 				})
 			})
 		})
+	}
+
+	/**
+	 * Read decision audit logs from disk
+	 */
+	public getAuditLogs(query?: AuditLogQuery): InspectionResult[] {
+		if (!fs.existsSync(this.auditLogPath)) return []
+		try {
+			const lines = fs.readFileSync(this.auditLogPath, "utf8").split("\n").filter(Boolean)
+			const results: InspectionResult[] = []
+			for (let i = lines.length - 1; i >= 0; i--) {
+				try {
+					const item = JSON.parse(lines[i]) as InspectionResult
+					if (query?.verdict && item.verdict !== query.verdict) continue
+					if (query?.category && item.category !== query.category) continue
+					results.push(item)
+					if (query?.limit && results.length >= query.limit) break
+				} catch {
+					// Ignore malformed line
+				}
+			}
+			return results
+		} catch {
+			return []
+		}
+	}
+
+	/**
+	 * Clear persistent and in-memory Merkle cache
+	 */
+	public clearCache(): { count: number; cachePath: string } {
+		const count = this.merkelCache.size
+		this.merkelCache.clear()
+		if (fs.existsSync(this.cacheFilePath)) {
+			try {
+				fs.unlinkSync(this.cacheFilePath)
+			} catch {
+				// fail-safe
+			}
+		}
+		return { count, cachePath: this.cacheFilePath }
+	}
+
+	/**
+	 * Get Merkle Cache statistics
+	 */
+	public getCacheStats(): CacheStatsResult {
+		let sizeBytes = 0
+		let lastModified: number | null = null
+		if (fs.existsSync(this.cacheFilePath)) {
+			try {
+				const stat = fs.statSync(this.cacheFilePath)
+				sizeBytes = stat.size
+				lastModified = Math.round(stat.mtimeMs)
+			} catch {
+				// ignore
+			}
+		}
+		return {
+			entryCount: this.merkelCache.size,
+			cacheFilePath: this.cacheFilePath,
+			sizeBytes,
+			lastModified,
+		}
 	}
 
 	/**

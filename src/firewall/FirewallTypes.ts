@@ -106,3 +106,24 @@ export interface SelfDiagnosticReport {
 		failed: number
 	}
 }
+
+export interface AuditLogQuery {
+	limit?: number
+	verdict?: FirewallVerdict
+	category?: ActionCategory
+	sinceTimestamp?: number
+}
+
+export interface CacheStatsResult {
+	entryCount: number
+	cacheFilePath: string
+	sizeBytes: number
+	lastModified: number | null
+}
+
+export interface ExecutionOptions {
+	timeoutMs?: number
+	redactSecrets?: boolean
+	signal?: AbortSignal
+	cwd?: string
+}
