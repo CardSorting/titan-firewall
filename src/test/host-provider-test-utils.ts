@@ -1,6 +1,7 @@
 import fs from "fs"
 import os from "os"
 import path from "path"
+import { createHeadlessHostBridge } from "../hosts/firewall/FirewallHostProvider"
 import {
 	CommentReviewControllerCreator,
 	DiffViewProviderCreator,
@@ -9,7 +10,6 @@ import {
 	WebviewProviderCreator,
 } from "../hosts/host-provider"
 import { HostBridgeClientProvider } from "../hosts/host-provider-types"
-import { vscodeHostBridgeClient } from "../hosts/vscode/hostbridge/client/host-grpc-client"
 import { ITerminalManager } from "../integrations/terminal/types"
 
 const noopAsync = async () => ({}) as Record<string, never>
@@ -53,7 +53,7 @@ const integrationTestHostBridge = {
 } as unknown as HostBridgeClientProvider
 
 function defaultHostBridgeClient(): HostBridgeClientProvider {
-	return process.env.INTEGRATION_TEST ? vscodeHostBridgeClient : integrationTestHostBridge
+	return process.env.INTEGRATION_TEST ? createHeadlessHostBridge(process.cwd()) : integrationTestHostBridge
 }
 
 function defaultMockPaths(): { extensionFsPath: string; globalStorageFsPath: string } {
