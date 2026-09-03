@@ -194,28 +194,18 @@ const baseConfig = {
 	},
 }
 
-// Extension-specific configuration
-const extensionConfig = {
-	...baseConfig,
-	entryPoints: ["src/extension.ts"],
-	outfile: `${destDir}/extension.js`,
-	external: ["vscode", "better-sqlite3", "bindings", "file-uri-to-path"],
-}
-
 // Firewall Standalone CLI configuration (Default)
 const firewallBuildConfig = {
 	...baseConfig,
 	entryPoints: ["src/firewall/cli.ts"],
 	outfile: `${destDir}/titan-firewall.cjs`,
-	external: ["vscode", "better-sqlite3", "bindings", "file-uri-to-path"],
+	external: ["better-sqlite3", "bindings", "file-uri-to-path"],
 	minify: production,
 	sourcemap: false,
 }
 
 async function main() {
-	const isExtension = process.argv.includes("--extension")
-	const config = isExtension ? extensionConfig : firewallBuildConfig
-	const ctx = await esbuild.context(config)
+	const ctx = await esbuild.context(firewallBuildConfig)
 	if (watch) {
 		await ctx.watch()
 	} else {
