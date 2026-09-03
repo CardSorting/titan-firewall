@@ -3,6 +3,7 @@
  * Zero-Trust Execution Sentinel for Autonomous AI Agents
  */
 
+import { spawn } from "child_process"
 import * as fs from "fs"
 import * as http from "http"
 import * as path from "path"
@@ -16,6 +17,8 @@ const printErr = (msg = "") => process.stderr.write(`${msg}\n`)
 const rawArgs = process.argv.slice(2)
 const isJson = rawArgs.includes("--json")
 const isDryRun = rawArgs.includes("--dry-run")
+const isDaemonMode = rawArgs.includes("--daemon") || rawArgs.includes("-d")
+const isFollowLogs = rawArgs.includes("-f") || rawArgs.includes("--follow")
 const noColor = rawArgs.includes("--no-color") || process.env.NO_COLOR !== undefined
 
 // Zero-dependency ANSI formatting
@@ -61,6 +64,10 @@ const args = rawArgs.filter(
 	(a, idx) =>
 		a !== "--json" &&
 		a !== "--dry-run" &&
+		a !== "--daemon" &&
+		a !== "-d" &&
+		a !== "-f" &&
+		a !== "--follow" &&
 		a !== "--no-color" &&
 		a !== "--config" &&
 		rawArgs[idx - 1] !== "--config" &&
@@ -88,7 +95,13 @@ ${c.bold("Usage:")}
   titan-firewall <subcommand> [options] [--json] [--dry-run] [--config <path>]
 
 ${c.bold("Subcommands:")}
-  agent [start|status|dispatch]     Always-on autonomous agent powered by Titan model
+  agent ["<goal>"]                  Execute autonomous goal or manage always-on agent
+  agent start [--daemon]            Start always-on agent (foreground or background daemon)
+  agent stop                        Stop background always-on agent daemon
+  agent status                      Show agent runtime health, PID, and active tasks
+  agent logs [-f]                   Inspect or tail real-time agent execution logs
+  agent install-service             Scaffold macOS LaunchAgent or Linux systemd 24/7 service
+  agent dispatch "<goal>"           Enqueue task to .titan_tasks/inbox/
   check <cmd|- >                    Inspect a shell command or stdin before execution
   run <cmd>                         Zero-Bypass Execution: Verified execution with HMAC nonce
   exec -- <cmd...>                  Direct Execution: Transparent execution with argument preservation
@@ -108,6 +121,8 @@ ${c.bold("Subcommands:")}
 ${c.bold("Flags:")}
   -v, --version                     Show titan-firewall version
   --task "<prompt>"                 Dispatch direct task to autonomous agent
+  --daemon, -d                      Run agent in detached background daemon mode
+  -f, --follow                      Follow and stream logs in real time
   --model-endpoint <url>            Override Titan model inference endpoint URL
   --json                            Output structured JSON for machine / subagent integration
   --dry-run                         Simulate execution verification without spawning child processes
@@ -115,12 +130,13 @@ ${c.bold("Flags:")}
   --config <path>                   Path to custom titan-firewall configuration JSON
   --limit <num>                     Limit the number of log entries returned (default: 20)
 
-${c.bold("Agent Examples:")}
-  titan-firewall agent --task "Run repository tests and report invariant health"
-  titan-firewall agent start
+${c.bold("Seamless Agent Workflows:")}
+  titan-firewall agent "Run tests and verify safety"
+  titan-firewall agent start --daemon
   titan-firewall agent status
-  titan-firewall agent dispatch "Scan repository for secrets"
-  git diff --staged | titan-firewall audit -
+  titan-firewall agent logs -f
+  titan-firewall agent stop
+  titan-firewall agent install-service
 `)
 	process.exit(0)
 }
@@ -159,12 +175,14 @@ async function main() {
 	switch (command) {
 		case "agent": {
 			const sub = args[1]
+			const knownSubcommands = ["start", "stop", "status", "logs", "dispatch", "install-service"]
+			const isDirectGoal = !knownSubcommands.includes(sub)
 			const agent = new TitanAutonomousAgent(harness, {
 				modelConfig: modelEndpoint ? { endpointUrl: modelEndpoint } : undefined,
 			})
 
-			// 1. Direct Task Execution Flag (--task "...")
-			if (taskGoal || (sub && !["start", "status", "dispatch", "stop"].includes(sub))) {
+			// 1. Direct Task Execution (Shorthand: titan-firewall agent "run tests" or --task "...")
+			if (taskGoal || (sub && isDirectGoal)) {
 				const goal = taskGoal || args.slice(1).join(" ")
 				if (isJson) {
 					const task = await agent.executeTask(goal)
@@ -215,11 +233,43 @@ async function main() {
 				break
 			}
 
-			// 2. Daemon Start
+			// 2. Daemon Start (Foreground or Detached Background)
 			if (sub === "start") {
+				if (isDaemonMode) {
+					const existingPid = TitanAutonomousAgent.getRegisteredPid(process.cwd())
+					if (existingPid && TitanAutonomousAgent.isPidAlive(existingPid)) {
+						printErr(`Error: Titan Autonomous Agent is already running with PID ${existingPid}`)
+						process.exit(1)
+					}
+
+					fs.mkdirSync(path.join(process.cwd(), ".titan_tasks"), { recursive: true })
+					const outLog = path.join(process.cwd(), ".titan_tasks", "agent.stdout.log")
+					const errLog = path.join(process.cwd(), ".titan_tasks", "agent.stderr.log")
+					const out = fs.openSync(outLog, "a")
+					const err = fs.openSync(errLog, "a")
+
+					const child = spawn(process.execPath, [process.argv[1], "agent", "start"], {
+						detached: true,
+						stdio: ["ignore", out, err],
+						cwd: process.cwd(),
+						env: { ...process.env, TITAN_AGENT_DAEMON: "1" },
+					})
+					child.unref()
+
+					print(`\n${c.green("✅ Titan Autonomous Agent launched in detached background daemon mode:")}`)
+					print(`   PID:      ${child.pid}`)
+					print(`   Logs:     ${path.join(process.cwd(), ".titan_tasks", "agent.log")}`)
+					print(`   Status:   ./bin/titan-firewall agent status`)
+					print(`   Tail:     ./bin/titan-firewall agent logs -f`)
+					print(`   Stop:     ./bin/titan-firewall agent stop\n`)
+					process.exit(0)
+				}
+
+				// Foreground execution
 				agent.start()
 				print(`\n${c.bold(c.cyan("🤖 TITAN ALWAYS-ON AGENT DAEMON STARTED"))}`)
 				print(`Model Foundation:   ${c.green("Qwen/Qwen3.8-27B-FP8 (GALX-Titan-27B)")}`)
+				print(`Process PID:        ${process.pid}`)
 				print(`Monitoring Inbox:   .titan_tasks/inbox/`)
 				print(`Heartbeat:          Active (every 5000ms)`)
 				print(`Press Ctrl+C to shutdown.\n`)
@@ -237,7 +287,19 @@ async function main() {
 				break
 			}
 
-			// 3. Agent Status
+			// 3. Stop Background Daemon
+			if (sub === "stop") {
+				const res = TitanAutonomousAgent.stopDaemon(process.cwd())
+				if (isJson) {
+					print(JSON.stringify(res, null, 2))
+				} else {
+					print(res.stopped ? `\n${c.green(`✅ ${res.message}`)}\n` : `\n${c.red(`❌ ${res.message}`)}\n`)
+				}
+				process.exit(res.stopped ? 0 : 1)
+				break
+			}
+
+			// 4. Agent Status Query
 			if (sub === "status") {
 				const status = agent.getStatus()
 				if (isJson) {
@@ -245,7 +307,13 @@ async function main() {
 				} else {
 					print(`\n${c.bold(c.cyan("🤖 TITAN AUTONOMOUS AGENT STATUS"))}`)
 					print("==================================================")
-					print(`Running:           ${status.isRunning ? c.green("YES (DAEMON)") : c.yellow("IDLE (ON-DEMAND)")}`)
+					const runState = status.isRunning
+						? status.daemonMode
+							? c.green("RUNNING (BACKGROUND DAEMON)")
+							: c.green("RUNNING (FOREGROUND)")
+						: c.yellow("IDLE (ON-DEMAND)")
+					print(`Running State:     ${runState}`)
+					print(`Process PID:       ${status.pid ? c.cyan(String(status.pid)) : "None"}`)
 					print(`Model Foundation:  ${c.green(status.modelFoundation)}`)
 					print(`Active Task:       ${status.activeTaskId || "None"}`)
 					print(`Completed Tasks:   ${status.completedTasksCount}`)
@@ -257,7 +325,67 @@ async function main() {
 				break
 			}
 
-			// 4. Dispatch Task to Queue
+			// 5. Agent Logs Streaming or Tailing
+			if (sub === "logs") {
+				const logFile = path.join(process.cwd(), ".titan_tasks", "agent.log")
+				if (!fs.existsSync(logFile)) {
+					print("No agent log file found yet at .titan_tasks/agent.log")
+					process.exit(0)
+				}
+
+				if (isFollowLogs) {
+					print(`\n${c.bold(c.cyan("📜 Streaming Titan Agent Logs in Real-Time (Ctrl+C to stop):"))}`)
+					print("==================================================")
+					const tail = spawn("tail", ["-n", String(logLimit), "-f", logFile], { stdio: "inherit" })
+					process.on("SIGINT", () => {
+						tail.kill()
+						process.exit(0)
+					})
+					break
+				}
+
+				const logs = agent.getRecentLogs(logLimit)
+				if (isJson) {
+					print(JSON.stringify(logs, null, 2))
+				} else {
+					print(`\n${c.bold(c.cyan(`📜 TITAN AGENT RECENT LOGS (Last ${logs.length} entries):`))}`)
+					print("==================================================")
+					for (const line of logs) print(line)
+					print("")
+				}
+				process.exit(0)
+				break
+			}
+
+			// 6. Install System Service (macOS LaunchAgent or Linux systemd)
+			if (sub === "install-service") {
+				const binScript = path.resolve(process.cwd(), "bin/titan-firewall")
+				const def = TitanAutonomousAgent.generateServiceDefinition(process.cwd(), process.execPath, binScript)
+
+				if (isDryRun) {
+					print(`\n${c.bold(c.cyan(`🔧 Generated ${def.type.toUpperCase()} Service Definition (Dry Run):`))}`)
+					print(`Target Path: ${def.path}\n`)
+					print(def.content)
+					print("")
+				} else {
+					fs.mkdirSync(path.dirname(def.path), { recursive: true })
+					fs.writeFileSync(def.path, def.content, "utf8")
+					print(`\n${c.green(`✅ Installed TITAN-FIREWALL 24/7 service definition:`)}`)
+					print(`   Target: ${def.path}`)
+					if (def.type === "launchd") {
+						print(`   Enable now:  launchctl load ${def.path}`)
+						print(`   Disable:     launchctl unload ${def.path}\n`)
+					} else {
+						print(
+							`   Enable now:  systemctl --user daemon-reload && systemctl --user enable --now titan-firewall.service\n`,
+						)
+					}
+				}
+				process.exit(0)
+				break
+			}
+
+			// 7. Dispatch Task to Queue
 			if (sub === "dispatch") {
 				const goal = args.slice(2).join(" ")
 				if (!goal) {
@@ -276,7 +404,7 @@ async function main() {
 				break
 			}
 
-			printErr("Usage: titan-firewall agent [--task '<goal>'] [start|status|dispatch '<goal>']")
+			printErr("Usage: titan-firewall agent ['<goal>'] [start|stop|status|logs|install-service|dispatch '<goal>']")
 			process.exit(2)
 			break
 		}
@@ -818,6 +946,12 @@ complete -F _titan_firewall_completions titan-firewall`)
 							responses: { "200": { description: "Current agent state and queue size" } },
 						},
 					},
+					"/agent/events": {
+						get: {
+							summary: "Server-Sent Events (SSE) Live Stream",
+							responses: { "200": { description: "Real-time stream of agent events" } },
+						},
+					},
 					"/agent/dispatch": {
 						post: {
 							summary: "Dispatch Autonomous Task to Titan Agent",
@@ -892,6 +1026,23 @@ complete -F _titan_firewall_completions titan-firewall`)
 				if (req.method === "GET" && req.url === "/agent/status") {
 					res.writeHead(200, { "Content-Type": "application/json" })
 					res.end(JSON.stringify(gatewayAgent.getStatus(), null, 2))
+					return
+				}
+
+				// Server-Sent Events (SSE) Live Stream
+				if (req.method === "GET" && req.url === "/agent/events") {
+					res.writeHead(200, {
+						"Content-Type": "text/event-stream",
+						"Cache-Control": "no-cache",
+						Connection: "keep-alive",
+					})
+					res.write(`data: ${JSON.stringify({ type: "INIT", status: gatewayAgent.getStatus() })}\n\n`)
+					const sseTimer = setInterval(() => {
+						res.write(`data: ${JSON.stringify({ type: "HEARTBEAT", status: gatewayAgent.getStatus() })}\n\n`)
+					}, 3000)
+					req.on("close", () => {
+						clearInterval(sseTimer)
+					})
 					return
 				}
 
@@ -994,7 +1145,7 @@ complete -F _titan_firewall_completions titan-firewall`)
 					return
 				}
 
-				// Live Sentinel Dashboard HTML
+				// Live Sentinel Dashboard HTML with Real-Time SSE
 				const agentInfo = gatewayAgent.getStatus()
 				res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
 				res.end(`<!DOCTYPE html>
@@ -1018,21 +1169,39 @@ complete -F _titan_firewall_completions titan-firewall`)
 		<h1>🛡️ TITAN-FIREWALL Sentinel Gateway</h1>
 		<p>
 			<span class="badge">RUNTIME READY</span>
-			<span class="badge-agent">ALWAYS-ON AGENT: ${agentInfo.modelFoundation}</span>
+			<span class="badge-agent" id="agentBadge">ALWAYS-ON AGENT: ${agentInfo.modelFoundation}</span>
 		</p>
 		<hr style="border-color: #1e293b; margin: 1rem 0;">
-		<p><strong>Uptime:</strong> ${Math.floor((Date.now() - startTime) / 1000)}s | <strong>Completed Tasks:</strong> ${agentInfo.completedTasksCount} | <strong>Cache Entries:</strong> ${harness.getCacheStats().entryCount}</p>
+		<p id="statsRow">
+			<strong>Uptime:</strong> <span id="uptime">${Math.floor((Date.now() - startTime) / 1000)}s</span> |
+			<strong>Completed Tasks:</strong> <span id="completed">${agentInfo.completedTasksCount}</span> |
+			<strong>PID:</strong> <span id="pid">${agentInfo.pid || "Active"}</span>
+		</p>
 		<h3>Available Endpoints:</h3>
 		<ul>
 			<li><a href="/health"><code>GET /health</code></a> - Gateway liveness probe</li>
 			<li><a href="/openapi.json"><code>GET /openapi.json</code></a> - OpenAPI 3.0 Specification</li>
 			<li><a href="/agent/status"><code>GET /agent/status</code></a> - Autonomous Agent Status & Metrics</li>
+			<li><a href="/agent/events"><code>GET /agent/events</code></a> - Live Server-Sent Events (SSE) Stream</li>
 			<li><code>POST /agent/dispatch</code> - Dispatch task to Autonomous Titan Agent</li>
 			<li><a href="/logs"><code>GET /logs</code></a> - Recent Decision Audit Trail</li>
 			<li><code>POST /inspect</code> - Pre-flight action evaluation</li>
 			<li><code>POST /execute</code> - Zero-bypass command execution</li>
 		</ul>
 	</div>
+	<script>
+		const es = new EventSource("/agent/events");
+		es.onmessage = (e) => {
+			try {
+				const data = JSON.parse(e.data);
+				if (data.status) {
+					document.getElementById("uptime").innerText = data.status.uptimeSeconds + "s";
+					document.getElementById("completed").innerText = data.status.completedTasksCount;
+					if (data.status.pid) document.getElementById("pid").innerText = data.status.pid;
+				}
+			} catch {}
+		};
+	</script>
 </body>
 </html>`)
 			})
@@ -1052,6 +1221,7 @@ complete -F _titan_firewall_completions titan-firewall`)
 				print(`\n🛡️  TITAN-FIREWALL Standalone Gateway listening on http://localhost:${port}`)
 				print(`Dashboard:   http://localhost:${port}/`)
 				print(`Agent API:   http://localhost:${port}/agent/status`)
+				print(`Live Events: http://localhost:${port}/agent/events`)
 				print(`OpenAPI:     http://localhost:${port}/openapi.json`)
 				print(`Health:      http://localhost:${port}/health\n`)
 			})

@@ -191,4 +191,6 @@ export interface AgentStatus {
 	uptimeSeconds: number
 	lastHeartbeat: number
 	queueSize: number
+	pid?: number
+	daemonMode?: boolean
 }
